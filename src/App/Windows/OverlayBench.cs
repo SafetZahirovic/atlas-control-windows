@@ -9,7 +9,7 @@ namespace AtlasControl.Windows;
 internal static class OverlayBench
 {
     // There and back again, so a change in the game counts for all of them
-    private static readonly int[] Rates = [-1, 0, 30, 60, 120, 120, 60, 30, 0, -1];
+    private static int[] Rates => Environment.GetCommandLineArgs().Contains("--low") ? [-1, 0, 15, 20, 30, 30, 20, 15, 0, -1] : [-1, 0, 30, 60, 120, 120, 60, 30, 0, -1];
     private const int Settle = 1500, Measure = 7000;
 
     public static async Task Run(IMachine machine, Overlay overlay, string file)

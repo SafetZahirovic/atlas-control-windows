@@ -14,6 +14,8 @@ public sealed class OverlaySettings
     public bool OnlyInGames { get; set; } = true;
     /// <summary>How often the line of frame times moves in a second. More costs the game more.</summary>
     public int Smooth { get; set; } = 60;
+    /// <summary>All of them fit evenly in a screen with 120 pictures a second.</summary>
+    public static readonly int[] Rates = [15, 20, 30, 60, 120];
 
     public OverlaySettings Copy() => (OverlaySettings)MemberwiseClone();
 
@@ -21,7 +23,7 @@ public sealed class OverlaySettings
     public static OverlaySettings Clean(OverlaySettings? s) => s is null ? new() : new()
     {
         Level = Math.Clamp(s.Level, 0, 4), Last = Math.Clamp(s.Last, 1, 4), Place = Enum.IsDefined(s.Place) ? s.Place : OverlayPlace.TopLeft,
-        Size = Math.Clamp(s.Size, 70, 150), Background = Math.Clamp(s.Background, 0, 100), OnlyInGames = s.OnlyInGames, Smooth = s.Smooth is 30 or 120 ? s.Smooth : 60
+        Size = Math.Clamp(s.Size, 70, 150), Background = Math.Clamp(s.Background, 0, 100), OnlyInGames = s.OnlyInGames, Smooth = Rates.Contains(s.Smooth) ? s.Smooth : 60
     };
 }
 

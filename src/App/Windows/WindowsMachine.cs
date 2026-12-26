@@ -45,6 +45,7 @@ internal sealed partial class WindowsMachine : IMachine
             if (woke) { (_lightTurns, _lightTries) = (2, 0); (_padTurns, _padTries) = (2, 0); }
             if (_padTurns > 0 && PowerSettings.Pad.Count > 0 && _padTries++ < 12) lock (_padLock) if (PadSetup.Set(PowerSettings.Pad, []) is null) { _padSet = PowerSettings.Pad; _padTurns--; }
             if (_lightTurns > 0 && PowerSettings.Lights.Enabled && _lightTries++ < 12 && Windows.Lights.Set(PowerSettings.Lights) is null) _lightTurns--;
+            if (Follows && NotAllowed is null) _ambilight.Start();
             KeepLimit();
             KeepPicture();
             _keys?.Change(5000, Timeout.Infinite);
@@ -219,8 +220,14 @@ internal sealed partial class WindowsMachine : IMachine
         if (NotAllowed is { } not) return not;
         PowerSettings.Lights = LightSettings.Clean(lights);
         Settings.Save(PowerSettings);
-        return Windows.Lights.Set(PowerSettings.Lights);
+        if (!Follows) _ambilight.Stop();
+        var wrong = Windows.Lights.Set(PowerSettings.Lights);
+        if (Follows) _ambilight.Start();
+        return wrong;
     }
+
+    private readonly Ambilight _ambilight = new();
+    private bool Follows => PowerSettings.Lights is { Enabled: true, Effect: LightEffect.Screen };
 
     public AcerState Acer => Info.IsAtlas8 ? AcerSoftware.State : AcerState.NotInstalled;
 

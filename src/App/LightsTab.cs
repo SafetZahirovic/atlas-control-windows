@@ -16,7 +16,7 @@ internal static class LightsTab
     [
         (LightEffect.Solid, "Solid"), (LightEffect.Breathing, "Breathing"), (LightEffect.Flash, "Flash"), (LightEffect.Two, "Two colours"),
         (LightEffect.Chase, "Chase"), (LightEffect.Heartbeat, "Heartbeat"), (LightEffect.Cycle, "Colour cycle"), (LightEffect.Wave, "Wave"),
-        (LightEffect.Rainbow, "Rainbow"), (LightEffect.Fire, "Fire"), (LightEffect.Off, "Lights off")
+        (LightEffect.Rainbow, "Rainbow"), (LightEffect.Fire, "Fire"), (LightEffect.Screen, "Ambilight"), (LightEffect.Off, "Lights off")
     ];
     private static readonly (string Name, string Colour)[] Quick =
         [("White", "#ffffff"), ("Red", "#ff0000"), ("Orange", "#ff5500"), ("Yellow", "#ffd500"), ("Green", "#00ff00"), ("Cyan", "#00ffff"), ("Blue", "#0000ff"), ("Purple", "#aa00ff")];
@@ -45,6 +45,7 @@ internal static class LightsTab
         // Made first and filled below, because every change shows and hides some of them.
         StackPanel colours = Ui.Stack(), bright = Ui.Stack(), own = Ui.Stack();
         var speedCard = Ui.CardOf(speed.Row);
+        var follows = Ui.Note("Each light takes the colours of its own part of the screen. It uses a little more power than the other effects.");
         var each = Ui.Switch(s.EachRing, _ => { });
         var eachCard = Ui.CardOf(Ui.Row("Each ring by itself", null, each));
 
@@ -75,7 +76,7 @@ internal static class LightsTab
 
         colours.Children.AddRange([Ui.Head("Colour"), Ui.Bar(parts), quick, Ui.CardOf(Ui.Row("Chosen colour", null, sample), colour.Row, strong.Row), eachCard]);
         bright.Children.AddRange([Ui.Head("Brightness"), Ui.CardOf(rings.Row, back.Row)]);
-        own.Children.AddRange([effects, bright, speedCard, colours]);
+        own.Children.AddRange([effects, follows, bright, speedCard, colours]);
         var on = Ui.Switch(s.Enabled, x => { s.Enabled = x; Changed(); });
         Fill();
         return Ui.Stack(Ui.CardOf(Ui.Row("Own lights", machine.Acer == AcerState.On ? "PredatorSense is on, and can change them too" : "Off puts the rings back as they were", on)), wrong, own);
@@ -141,7 +142,8 @@ internal static class LightsTab
             colours.IsVisible = bright.IsVisible = s.Effect != LightEffect.Off;
             eachCard.IsVisible = UsesColours();
             each.IsChecked = s.EachRing;
-            speedCard.IsVisible = s.Effect is not (LightEffect.Solid or LightEffect.Off);
+            speedCard.IsVisible = s.Effect is not (LightEffect.Solid or LightEffect.Off or LightEffect.Screen);
+            follows.IsVisible = s.Effect == LightEffect.Screen;
             speed.Slider.Value = s.Speed;
             speed.Value.Text = $"{s.Speed * 5} %";
             (rings.Slider.Value, back.Slider.Value) = (s.Brightness, s.LogoBrightness);

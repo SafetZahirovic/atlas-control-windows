@@ -353,6 +353,10 @@ public class PanelTests
             await Press("Two colours");
             Picture(window, "Lights-two");
             Assert.NotNull(Named("Second"));
+            await Press("Ambilight");
+            Assert.StartsWith("Lights True Screen", machine.Asked[^1]);
+            Assert.DoesNotContain("Speed", AllText(view));
+            Picture(window, "Lights-ambilight");
             await Press("Lights off");
             Assert.DoesNotContain("Brightness", AllText(view));
         }, machine);

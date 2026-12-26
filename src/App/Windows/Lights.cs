@@ -38,6 +38,7 @@ internal static class Lights
     {
         if (!lights.Enabled && !File.Exists(Original)) return;
         using var line = new PadLine();
+        Interlocked.Increment(ref _version);
         var before = Read(line);
         byte[] after;
         if (lights.Enabled)
@@ -58,6 +59,20 @@ internal static class Lights
         var changed = false;
         foreach (var part in RingLights.Changes(before, after)) { line.Send(part); Thread.Sleep(20); changed = true; }
         if (changed && !Read(line).AsSpan().SequenceEqual(after)) throw new IOException("the controller did not keep the new colours");
+    }
+
+    private static int _version;
+    /// <summary>Another number after each change, for Ambilight.</summary>
+    public static int Version => Volatile.Read(ref _version);
+
+    /// <summary>All of the rings' settings, as they are now.</summary>
+    public static byte[] Copy() { using var line = new PadLine(); return Read(line); }
+
+    /// <summary>For trying things out: exactly what <see cref="Copy"/> gave.</summary>
+    public static void PutBack(byte[] copy)
+    {
+        using var line = new PadLine();
+        foreach (var part in RingLights.Changes(Read(line), copy)) { line.Send(part); Thread.Sleep(20); }
     }
 
     private static byte[] Read(PadLine line)

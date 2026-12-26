@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace AtlasControl.Core;
 
-public enum LightEffect { Solid, Breathing, Flash, Cycle, Wave, Rainbow, Two, Chase, Heartbeat, Fire, Off }
+public enum LightEffect { Solid, Breathing, Flash, Cycle, Wave, Rainbow, Two, Chase, Heartbeat, Fire, Off, Screen }
 
 public readonly record struct Rgb(byte R, byte G, byte B)
 {
@@ -117,6 +117,8 @@ public static class RingLights
         to[o] = (byte)steps.Length;
         to[o + 2] = (byte)(20 - s.Speed);
         to[o + 3] = (byte)(s.Effect == LightEffect.Off ? 0 : s.Brightness);
+        // Ambilight writes its colours itself, and begins with the ones that are there.
+        if (s.Effect == LightEffect.Screen) return to;
         for (var i = 0; i < steps.Length; i++)
             for (var led = 0; led < Leds; led++)
             {

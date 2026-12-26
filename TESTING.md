@@ -133,6 +133,31 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
 
+**Ambilight** reads the screen with Windows' own screen duplication, 12 times a second and only a few lines. Nothing goes into the game, and nothing is stored. Protected video is black.
+
+| Try | Should happen |
+|---|---|
+| Choose Ambilight, then move a colourful window around | Each light follows its own part of the screen, softly |
+| Play with it on and off, overlay level 2 | About the same FPS. **Not measured yet**, also not if VRR still works |
+| Sleep and wake, and a restart | It goes on by itself within about 15 seconds |
+| Choose another effect | It stops |
+
+## OptiScaler
+
+**Graphics → OptiScaler.** It is downloaded from its own page on GitHub, compared with a known checksum, and put into the folder of the game you choose. The game's own files are moved aside and put back when you remove it.
+
+- Atlas Control for Linux keeps the same note in the game, so each can change or remove what the other added. The files that only Linux needs stay when you get the files again here.
+- OptiPatcher and settings that change while you play are only in the version for Linux.
+- FSR 4.1.2 only shows when its files are on this computer already.
+
+| Try | Should happen |
+|---|---|
+| Choose a game that has it from Linux | Its version and settings show |
+| Choose a game with anti-cheat, for example Arc Raiders | It is refused |
+| Add it to a game with DLSS, start the game and turn DLSS on | Insert opens OptiScaler's menu, and it says XeSS |
+| Change the render resolution, and start the game again | The menu shows the same |
+| Remove it, and start the game | The game is as before |
+
 ## When a game crashes
 
 The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also after a restart: when the panel opened, when a game was paused and went on, and which power mode was chosen. It has names of programs, but no accounts or networks, and nothing is sent. When it passes 512 KB, the next start begins a new one and keeps one older.

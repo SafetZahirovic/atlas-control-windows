@@ -155,7 +155,7 @@ internal static class OptiPackage
                 var (folder, version) = Get(nightly, lines.Add);
                 tool.Add(one, "bin", "dxgi", OptiUpscaler.Xess, folder, version);
                 var look = tool.Look(one);
-                Tell($"{version} added, {look.Settings}", look.Installed?.Version == version && look.Settings is { Nvidia: false, FrameGen: 0 });
+                Tell($"{version} added, {look.Settings}", look.Installed?.Version == version && look.Settings is { Nvidia: false } s && s.FrameGen == (nightly ? 3 : 0)); // the settings go along
                 tool.Save(one, look.Settings! with { FrameGen = 3, Source = "dlssg", Ratio = 1.5, Sharpness = 40, Fps = true });
                 Tell($"settings: {tool.Look(one).Settings}", tool.Look(one).Settings == new OptiSettings(40, 1.5, true, 3, "dlssg", false));
                 Tell("OptiScaler.dll has a version", FileVersionInfo.GetVersionInfo(Path.Combine(game, "dxgi.dll")).ProductName == "OptiScaler");

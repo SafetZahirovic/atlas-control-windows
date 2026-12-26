@@ -496,6 +496,30 @@ public class CoreTests
     }
 
     [Fact]
+    public void Ambilight_finds_the_same_colours_as_on_Linux()
+    {
+        // In the middle of each part of the grid, as Linux does
+        var all = Ambient.Colours((column, row) => { var (x, y) = (2 * column + 1, 2 * row + 1); return new((byte)((y * 11 + x) % 256), (byte)((x * x + y) % 256), (byte)((x * 7 + y * 3) % 256)); });
+        double[] linux = [78.551, 77.122, 149.23, 127.594, 136.718, 14.718, 66.324, 77.475, 69.852, 74.959, 101.301, 126.455, 52.28, 123.199, 79.427, 82.814, 62.093, 165.724, 103.779, 53.519, 39.375, 66.653, 43.633, 125.664];
+        for (var i = 0; i < 24; i++) Assert.Equal(linux[i], all[i], 0.01);
+        // Red at the top left of the screen is only in the left ring.
+        all = Ambient.Colours((column, row) => column < 8 && row < 10 ? new(255, 0, 0) : default);
+        Assert.Equal([18], Enumerable.Range(0, 24).Where(i => all[i] > 0));
+        Assert.True(all[18] > 254);
+        var now = new double[24];
+        for (var i = 0; i < 12; i++) Ambient.Follow(now, all);
+        Assert.True(now[18] > 253 && !Ambient.Differs([10], [11]) && Ambient.Differs([10], [12]) && Ambient.Differs(null, [1]));
+        // A screen that is built in on its side: its top left is at the bottom left of the picture.
+        Assert.Equal((0.1, 0.8), (Ambient.Place(0.2, 0.1, 2).X, Math.Round(Ambient.Place(0.2, 0.1, 2).Y, 6)));
+        // Choosing it changes no colour, only how many steps there are and the brightness.
+        var before = MadeUpLights();
+        var o = RingLights.Start(before)!.Value;
+        var after = RingLights.Edit(before, new() { Effect = LightEffect.Screen, Brightness = 33 });
+        Assert.Equal((1, 33), (after[o], after[o + 3]));
+        Assert.Equal(before[(o + 4)..], after[(o + 4)..]);
+    }
+
+    [Fact]
     public void Power_mode_can_be_different_at_a_TV()
     {
         var (device, settings, now) = (new FakeDevice(), new PowerSettings(), DateTime.UtcNow);

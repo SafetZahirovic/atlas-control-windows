@@ -206,7 +206,7 @@ This stretches "Windows stays as it is", so nothing is turned off unless the use
 |---|---|---|---|
 | Effects, colours, brightness | **The same bytes as on Linux.** Controller's working memory over HID (`0502:F901`) | Built, not tried on the device yet | 1 |
 | Back light (logo) | **The same** (`0CF2:5130`). It is asked which effects it has | Built, not tried on the device yet | 1 |
-| Ambilight | **Different.** Windows screen capture instead of PipeWire. Protected video will be black. Power use unknown | I | 2 |
+| Ambilight | **Different.** Windows screen capture instead of PipeWire. Protected video will be black. Uses Desktop Duplication, a few lines 12 times a second | I | 2 |
 
 Acer's own light service can overwrite the colours (**?**).
 

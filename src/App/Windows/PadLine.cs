@@ -5,15 +5,17 @@ namespace AtlasControl.Windows;
 /// <summary>A short talk with the controller about its settings. One at a time, and closed again right away.</summary>
 internal sealed class PadLine : IDisposable
 {
-    private static readonly Lock Turn = new();
+    internal static readonly Lock Turn = new();
     private readonly FileStream _line;
 
     public PadLine()
     {
         Turn.Enter();
-        try { _line = new(Hid.Open("vid_0502&pid_f901", (caps, version) => BackKeyTalk.IsKnown(caps, version) ? BackKeyTalk.Length : 0, true).Device, FileAccess.ReadWrite, 0, true); }
+        try { _line = Connect(); }
         catch { Turn.Exit(); throw; }
     }
+
+    internal static FileStream Connect() => new(Hid.Open("vid_0502&pid_f901", (caps, version) => BackKeyTalk.IsKnown(caps, version) ? BackKeyTalk.Length : 0, true).Device, FileAccess.ReadWrite, 0, true);
 
     public void Send(byte[] message) => _line.Write(message);
 

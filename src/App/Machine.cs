@@ -22,6 +22,10 @@ public interface IMachine
     string ToggleKeyboard();
     void OpenSettings(string page);
     IReadOnlyList<string> Details();
+    /// <summary>If the Predator button leaves PredatorSense closed. Null when that can't be set here.</summary>
+    bool? OnlyAtlasControl { get; }
+    /// <summary>Returns what went wrong, or null.</summary>
+    string? SetOnlyAtlasControl(bool on);
 }
 
 /// <summary>Made-up values, for tests and for looking at the panel on another computer.</summary>
@@ -33,6 +37,8 @@ public sealed class ExampleMachine : IMachine
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }
     public IReadOnlyList<string> Details() => ["Example"];
+    public bool? OnlyAtlasControl { get; private set; } = false;
+    public string? SetOnlyAtlasControl(bool on) { OnlyAtlasControl = on; return null; }
     public List<ServiceRow> Services() => Core.Services.Rows(
         Core.Services.Notes.Values.Select((n, i) => new RunningService(n.Id, n.Name, i % 4 == 3 ? 0 : (uint)(100 + i / 2), i % 4 != 3))
             .Append(new RunningService("SomeService", "Some other service", 900, true)).ToList(), pid => pid % 37 + 2.5);

@@ -1,6 +1,6 @@
 # First test on the Atlas 8
 
-**This build only looks.** It doesn't touch the fans, power, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on.
+**This build only looks.** It doesn't touch the fans, power, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
 
 ## Before you start
 
@@ -12,7 +12,7 @@
 
 | # | Do this | It should | Why we ask |
 |---|---|---|---|
-| 1 | Press the **Predator button** on the desktop | Open the panel. Again: close it | See if PredatorSense opens too |
+| 1 | Press the **Predator button** on the desktop | Open the panel. Again: close it | PredatorSense opens too, until you turn on [the switch](#only-one-panel) |
 | 2 | **Hold** the Predator button | Open the panel | Something else may already use this key |
 | 3 | Hold **View + Menu** for one second | Open the panel | This is the way in for other controllers |
 | 4 | Move around with the D-pad, A, B, LB, RB and Y | Move the white frame | See if the Xbox bar or Steam reacts too |
@@ -26,8 +26,17 @@
 
 **Controls → What the buttons send** shows right away what arrives.
 
+## Only one panel
+
+**Controls → Opens only Atlas Control** keeps PredatorSense closed when you press the Predator button. Windows asks for administrator rights.
+
+- Windows then runs a small helper from `C:\Program Files\AtlasControl` in place of Acer's launcher. The helper skips the short press, but only while Atlas Control runs. Everything else, like the left button, goes on to Acer's launcher.
+- Acer's files and services don't change, and PredatorSense still opens from the Start menu.
+- Some malware uses the same Windows setting ("Image File Execution Options"), so a virus scanner may warn about it.
+- The same switch turns it off and removes the helper.
+
 ## When you are done
 
 1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
-2. Choose **Exit**. The app never starts by itself. To remove it, delete the folder.
+2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below, then delete the folder.
 3. Set the back buttons back in PredatorSense.

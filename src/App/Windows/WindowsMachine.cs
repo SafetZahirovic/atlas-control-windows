@@ -92,6 +92,9 @@ internal sealed partial class WindowsMachine : IMachine
         finally { Native.CloseHandle(h); }
     }
 
+    public bool? OnlyAtlasControl => ButtonSwitch.IsOn;
+    public string? SetOnlyAtlasControl(bool on) => ButtonSwitch.Ask(on);
+
     public string ToggleKeyboard() => TouchKeyboard.Toggle();
 
     public void OpenSettings(string page) => Process.Start(new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true })?.Dispose();

@@ -1,3 +1,5 @@
+using AtlasControl.Core;
+using AtlasControl.Windows;
 using Avalonia;
 
 namespace AtlasControl;
@@ -8,7 +10,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         if (args is ["--check", var file, ..]) return Check.Run(file);
-        using var one = new Mutex(true, @"Local\AtlasControlWindows", out var first);
+        if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
+        using var one = new Mutex(true, LauncherCall.RunningName, out var first);
         if (!first) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Add($"Crash: {e.ExceptionObject}");
         return Build().StartWithClassicDesktopLifetime(args);

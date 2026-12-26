@@ -119,6 +119,33 @@ public class PanelTests
     });
 
     [Fact]
+    public Task The_Predator_button_switch_can_be_reached() => Run(async (view, window) =>
+    {
+        bool? only = null;
+        view.OnlyAtlasControlAsked += on => only = on;
+        view.Show("Controls");
+        await Settle();
+        for (var i = 0; i < 2; i++) { view.Press(Pad.Down); await Settle(30); }
+        Picture(window, "Button-switch");
+        view.Press(Pad.A);
+        Assert.True(only);
+    });
+
+    [Theory]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe"" ""C:\Program Files\PredatorHandheld\Prerequisites\PredatorHandheldLauncher.exe""", "")]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe"" C:\Program Files\PredatorHandheld\Prerequisites\PredatorHandheldLauncher.exe", "")]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe"" ""C:\Program Files\PredatorHandheld\Prerequisites\PredatorHandheldLauncher.exe"" /launch-widget", "/launch-widget")]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe"" C:\Program Files\PredatorHandheld\Prerequisites\PredatorHandheldLauncher.exe /navigate gamepadcustom/Gamepad", "/navigate gamepadcustom/Gamepad")]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe""  /launch-widget", "/launch-widget")]
+    [InlineData(@"""C:\Program Files\AtlasControl\AtlasControl.Launcher.exe"" ", "")]
+    public void Only_a_short_press_is_kept_from_the_launcher(string line, string arguments)
+    {
+        Assert.Equal(arguments, LauncherCall.Arguments(line));
+        Assert.Equal(arguments == "", LauncherCall.Skip(arguments, true));
+        Assert.False(LauncherCall.Skip(arguments, false));
+    }
+
+    [Fact]
     public Task App_settings_open_with_Y() => Run(async (view, window) =>
     {
         view.Show("Lights");

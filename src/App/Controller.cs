@@ -32,6 +32,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.ExitAsked += exit;
         _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
         _view.SaveAsked += Save;
+        _view.OnlyAtlasControlAsked += OnlyAtlasControl;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
         _window = new Window
@@ -67,6 +68,17 @@ public sealed class Controller(IMachine machine, Action exit)
         Log.Add($"Desktop mode {(on ? "on" : "off")}");
         if (say) Toast.Show($"Desktop mode is {(on ? "on" : "off")}", $"M1 + M2 turns it {(on ? "off" : "on")}");
         if (_open) _view.Show(_view.Tab);
+    }
+
+    private async void OnlyAtlasControl(bool on)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        var wrong = await Task.Run(() => machine.SetOnlyAtlasControl(on));
+        Log.Add($"Predator button opens only Atlas Control, {(on ? "on" : "off")}: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is not null ? "Nothing changed" : on ? "The Predator button opens only Atlas Control" : "The Predator button opens PredatorSense too", wrong ?? "You can change this under Controls");
     }
 
     private void Keyboard()

@@ -55,8 +55,9 @@ Pictures: [`mockups/`](mockups/). They show the goal, not the first version.
 - **Place:** slides in from the right edge in about a quarter of a second, and slides out again when it closes. It takes the whole height, taskbar included, and a bit more than a third of the width.
 - **The rest of the screen gets darker**, but you can still see the game. The dark part takes touches too, so a tap there closes the panel and doesn't reach the game.
 - **Exception:** while you change the brightness, the picture or the overlay, the dark part goes away, or you couldn't see what you are changing.
-- **Tabs:** Power, Screen, Graphics, Overlay, Lights, Controls, System. OptiScaler is a page in Graphics, and Windows services is a page in System.
+- **Tabs:** Power, Screen, Graphics, Overlay, Lights, Controls, Windows. OptiScaler is a page in Graphics, Desktop mode is a page in Controls, and Windows services is a page in Windows. The app's own settings are behind the button at the top, or Y.
 - **Controller:** LB and RB change tab, D-pad or left stick moves, A selects, B goes back. A white frame shows where you are.
+- **Any controller, mouse, keyboard or touch** can reach everything, see [other controllers](#other-controllers).
 - **Touch and mouse:** controls are at least 40 units high, 60 real pixels at 150 % scaling.
 - **Missing features stay visible** and say why.
 
@@ -202,11 +203,90 @@ Acer's own light service can overwrite the colours (**?**).
 | Atlas Control | In Windows | Sure? | When |
 |---|---|---|---|
 | Predator button | See [below](#the-predator-button) | V / ? | 1 |
-| Back buttons M1 and M2 | **Likely possible** in the controller's working memory | V: read back, ?: in games | 2 |
+| Back buttons M1 and M2 in games | **Likely possible** in the controller's working memory. Not together with [shortcuts](#desktop-mode) | V: read back, ?: in games | 2 |
 | All other buttons, tap and hold | **Different, large.** Needs a virtual controller and a driver that hides the real one. Steam Input, PredatorSense or Winhanced can do it | V: how WSGM does it | – |
 | Vibration strength | **Likely the same** memory setting | I | 2 |
 | Softer vibration | **Different** | ? | 3 |
 | Turn off the built-in controller | **Different.** No safe way known that also lets you turn it on again without touch | ? | 3 |
+
+### Desktop mode
+
+The wish: use the controller as mouse and keyboard, turn that on and off with M1 and M2, and open Windows' gamepad keyboard. **Possible**, with one choice to make about M1 and M2.
+
+**Windows is getting its own.** Xbox Game Bar has a "Gamepad Cursor": left stick moves, right stick scrolls, A clicks. Reports disagree on who has it: [Insiders first](https://videocardz.com/newz/xbox-app-adds-gamepad-cursor-for-xbox-insiders-on-windows), [later 25H2 with Xbox mode](https://geekrewind.com/how-to-use-the-gamepad-cursor-in-xbox-mode-on-windows-11/). Try it first. What it doesn't seem to have: a shortcut on M1 and M2, your own buttons, and turning itself off in games.
+
+**Buttons** (all can be changed):
+
+| Button | Does | Button | Does |
+|---|---|---|---|
+| Right stick | Pointer | Left stick | Scroll |
+| RT | Click and drag | LT | Right click |
+| A | Enter | B | Escape |
+| X | Keyboard | Y | Start menu |
+| D-pad | Arrow keys | LB, RB | Change tab |
+
+**Shortcuts:** M1 + M2 turns desktop mode on or off, M1 + X opens the keyboard, M1 + Y changes the overlay level. Desktop mode can also turn itself on in the desktop and off in games.
+
+**M1 and M2 are either shortcuts or game buttons, not both:**
+
+- The controller has a mode that Acer calls System Hotkeys. While M1 or M2 is held, the game gets **no** button presses, and our program gets all of them instead (**V**, measured by LibHandheld with firmware 1.05). That is just right for shortcuts: M1 + X does nothing in the game.
+- In that mode the game can't use M1 and M2 (**V**). If they are set to A or a stick press, the shortcuts are off, and desktop mode is turned on from the panel instead.
+- One detail to test: a left stick press didn't show up while M1 or M2 was held.
+
+**The gamepad keyboard** is a layout of Windows' touch keyboard. X deletes and Y makes a space ([report](https://www.thurrott.com/windows/311719/windows-11-dev-channel-on-screen-keyboard-optimized-gamepad-use)).
+
+| Question | Answer | Sure? |
+|---|---|---|
+| Can we open the touch keyboard? | Yes. WSGM does it with a call inside Windows that Microsoft hasn't documented, so an update can break it | V: how WSGM does it |
+| Does it open with the *gamepad* layout? | Not known. Maybe it must be chosen once in the keyboard's settings | ? |
+| Does it type in every program? | It needs a text field first. Not in exclusive fullscreen | I |
+
+If the gamepad layout can't be opened directly, the panel gets its own small keyboard. The old on-screen keyboard (`osk`) is not used.
+
+**Problems to solve:**
+
+- **Pressing twice.** The Start menu, Settings and the gamepad keyboard read the controller themselves. If desktop mode also sends Enter for A, one press counts twice (**I**). Desktop mode therefore pauses while the keyboard is open. Hiding the controller from Windows would need an extra driver.
+- **Steam's desktop layout** does the same job. Only one of the two may be on.
+- **Programs run as administrator** refuse clicks from normal programs (**V**, [Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)). Permission windows (UAC) and the lock screen will need touch.
+- **In games:** always off unless you turn it on. A program that moves the mouse can look like cheating to anti-cheat.
+
+### Other controllers
+
+The wish: everything can also be controlled with an external controller. **Rule: nothing in the panel may need the Atlas's own buttons, touch or a mouse.**
+
+| | Sure? |
+|---|---|
+| Xbox controllers move through the panel | I |
+| PlayStation, Switch and others, through Microsoft's GameInput | ?: test each |
+| Opening the panel without a Predator button: hold View + Menu for a second. Can be changed | I |
+| Hearing that shortcut while a game is in front. GameInput has an option for it | V: exists, ?: here |
+| Desktop mode and the keyboard | As above, but no M1 and M2 |
+| A keyboard shortcut as well | V |
+
+- **The game sees the shortcut too.** Only the Atlas's M1 and M2 can hide presses from the game. That is why it must be held, and why it can be changed.
+- The Xbox button is left alone, since Windows and Steam use it.
+- The controller that opened the panel is the one that controls it, and the hints at the bottom change to its buttons.
+- The panel opens on the screen where the game is, also on a TV.
+
+### Windows settings
+
+The wish: Bluetooth, Wi-Fi and the rest, in the panel. **The everyday ones can be controlled directly. The others open the right page in Windows.**
+
+| Setting | How | Sure? | When |
+|---|---|---|---|
+| Wi-Fi and Bluetooth on or off | [Official function](https://learn.microsoft.com/en-us/uwp/api/windows.devices.radios.radio). Windows may ask for permission once | V: exists | 1 |
+| Choose a Wi-Fi network, type the password | [Official function](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter). Windows asks for **location** permission, since networks can show where you are | V: exists | 2 |
+| Pair, connect and remove Bluetooth devices | Official functions for pairing. Connecting something already paired is harder for some devices | I | 2 |
+| Volume and microphone | Official functions | I | 1 |
+| Where the sound comes from | No official function known. Other programs use a hidden one | I | 2 |
+| Flight mode | No official function known. The panel turns Wi-Fi and Bluetooth off together | I | 2 |
+| HDR | Official function | I | 2 |
+| Sleep, restart, shut down, hibernate after sleep | Official functions | I | 1 |
+| Night light, printers, language, updates, accounts, everything else | [Opens the page](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) in Windows Settings. Desktop mode then controls it | V | 1 |
+
+- **Don't lock yourself out.** Turning off Bluetooth while the controller uses it asks first, and turns it on again after 15 seconds without an answer.
+- **Wi-Fi passwords** go straight to Windows. We never save or log them.
+- We don't copy all of Windows Settings. That would be a lot of work, and would break with updates.
 
 ### OptiScaler and XeSS
 
@@ -334,27 +414,28 @@ Then by hand:
 - [ ] Which games use exclusive fullscreen? Does any other overlay show over them?
 - [ ] Do the first two commands match what LibHandheld expects?
 
-### 2. Four small experiments
+### 2. Five small experiments
 
 1. **Button:** a small program that only writes down HID reports and F22. Then find what opens PredatorSense, by stopping one Acer service at a time and starting it again.
 2. **Window:** an empty panel that slides in from the right over a darkened screen. Is the movement smooth over a heavy game, and what does it do to the frame rate and VRR? Does it get focus? Can the controller move in it, with and without Steam? Does the game stay quiet and come back? Try borderless, exclusive fullscreen and a game run as administrator.
 
 3. **Overlay:** PresentMon's numbers in a see-through window. Which values does the Atlas give, and what does it cost in FPS, delay, VRR and battery?
-4. **Graphics:** ask Intel's library what it supports here. Only reading.
+4. **Desktop mode:** M1 + M2 in the System Hotkeys mode, a pointer on the right stick, and the touch keyboard. Does the gamepad layout come up? Does anything get pressed twice? Try the same with an external controller, in the desktop and in a game.
+5. **Graphics:** ask Intel's library what it supports here. Only reading.
 
 **Continue only if** the button opens the panel reliably, the controller works in it, and the game comes back.
 
 ### 3. First version
 
-Power modes and custom limits, automatic fans, charge limit, lights, live values, brightness and refresh rate, the list of Windows services (only looking), system check, "Back to stock". One Atlas, then a few testers.
+Power modes and custom limits, automatic fans, charge limit, lights, live values, brightness and refresh rate, the list of Windows services (only looking), Wi-Fi and Bluetooth on or off, volume, links to Windows Settings, other controllers, system check, "Back to stock". One Atlas, then a few testers.
 
 ### 4. Later
 
-First the performance overlay and the graphics settings, since they were asked for. Then turning services off, fan curve with its guard, own settings for each game, Ambilight, back buttons, vibration, picture, OptiScaler, hibernation, updates.
+First the performance overlay, desktop mode and the graphics settings, since they were asked for. Then turning services off, fan curve with its guard, own settings for each game, Ambilight, back buttons, vibration, picture, OptiScaler, hibernation, updates.
 
 ## Back to stock
 
-- **System, Put back:** restores power mode, limits, fans, lights, charge limit, buttons, graphics settings, Windows services and every Acer part that was changed, from the undo log. Shows what could not be restored.
+- **App settings, Put back:** restores power mode, limits, fans, lights, charge limit, buttons, graphics settings, Windows services and every Acer part that was changed, from the undo log. Shows what could not be restored.
 - **Uninstalling** does the same first.
 - **If the app doesn't start:** a separate small program in the Start menu does it.
 - **If all else fails:** restart, which should clear the controller's working memory (**I**), and reinstall PredatorSense from Acer's support page.
@@ -370,7 +451,9 @@ First the performance overlay and the graphics settings, since they were asked f
 7. Does anybody want it, now that Winhanced exists?
 8. Which of Intel's settings does the Atlas's graphics support, and which values does PresentMon give?
 9. What does an overlay window do to delay and VRR?
-10. The panel grows with every wish. Is it still small, and still light on memory?
+10. Can the gamepad keyboard be opened directly?
+11. Does Game Bar's own gamepad cursor make desktop mode unnecessary?
+12. The panel grows with every wish. Is it still small, and still light on memory?
 
 ## Sources
 
@@ -379,6 +462,7 @@ First the performance overlay and the graphics settings, since they were asked f
 - WSGM, version `3fca5e4`: [overlay and input](https://github.com/KillerPixelCrew/WSGM/blob/3fca5e4/docs/overlay-and-input.md), [Steam Input](https://github.com/KillerPixelCrew/WSGM/blob/3fca5e4/docs/steam-input.md)
 - Intel's library: [public header](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h), [license](https://github.com/intel/drivers.gpu.control-library/blob/master/License.txt)
 - PresentMon: [service](https://github.com/GameTechDev/PresentMon/blob/main/README-Service.md), [values](https://github.com/GameTechDev/PresentMon/blob/main/README-CaptureApplication.md)
+- Desktop mode: [WSGM and Steam Input](https://github.com/KillerPixelCrew/WSGM/blob/3fca5e4/docs/steam-input.md)
 - MangoHud: [the four levels](https://github.com/flightlessmango/MangoHud/blob/master/src/overlay_params.cpp)
 - Intel: [Graphics Control Library](https://intel.github.io/drivers.gpu.control-library/Control/INTRO.html)
 - Microsoft: [Game Bar widgets](https://learn.microsoft.com/en-us/gaming/game-bar/overview), [powercfg](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options)

@@ -18,9 +18,13 @@ A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predato
 |---|---|---|
 | ![The four overlay levels](mockups/12-overlay-levels.png) | ![Image quality](mockups/10-image-quality.png) | ![OptiScaler](mockups/06-optiscaler.png) |
 
-| Screen | System | |
+| Desktop mode | Shortcuts | Windows settings |
 |---|---|---|
-| ![Screen](mockups/03-screen.png) | ![System](mockups/07-system.png) | |
+| ![Desktop mode](mockups/14-desktop-mode.png) | ![Shortcuts](mockups/15-shortcuts.png) | ![Windows settings](mockups/16-windows-settings.png) |
+
+| Bluetooth | Screen | App settings |
+|---|---|---|
+| ![Bluetooth](mockups/17-bluetooth.png) | ![Screen](mockups/03-screen.png) | ![App settings](mockups/07-app-settings.png) |
 
 All numbers in the pictures are examples.
 

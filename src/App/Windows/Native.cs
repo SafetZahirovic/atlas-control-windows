@@ -54,6 +54,9 @@ internal static class Native
     [DllImport("user32")] public static extern uint GetDpiForSystem();
     [DllImport("user32")] public static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32")] public static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+    [DllImport("user32")] public static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    /// <summary>Clicks go through this window, and it never comes to the front.</summary>
+    public static void LetThrough(nint hwnd) => SetWindowLongPtrW(hwnd, -20, GetWindowLongPtrW(hwnd, -20) | 0x08000000 | 0x20 | 0x80);
     [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern nint GetModuleHandleW(string? name);
     [DllImport("kernel32")] public static extern bool GlobalMemoryStatusEx(ref Memory m);

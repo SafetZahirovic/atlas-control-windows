@@ -11,10 +11,24 @@ internal static class Program
     {
         if (args is ["--check", var file, ..]) return Check.Run(file);
         // The test report without opening anything
-        if (args is ["--report", var to]) { File.WriteAllText(to, Log.Report(new WindowsMachine())); return 0; }
+        if (args is ["--report", var to])
+        {
+            var machine = new WindowsMachine();
+            // Beside the app that is running
+            using (var overlay = new OverlayReader(machine.Power, machine.Screen, FrameTrace.Usual + "Report"))
+                for (var i = 0; i < 4; i++)
+                {
+                    var v = overlay.Read(4, true);
+                    if (i == 3) Log.Add("Overlay shows: " + string.Join(" | ", OverlayText.Box(v, 4).Select(r => $"{r.Name} {string.Join(" ", r.Cells.Where(c => c.Length > 0))}")));
+                    Thread.Sleep(400);
+                }
+            File.WriteAllText(to, Log.Report(machine));
+            return 0;
+        }
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");
         if (args is ["--acer", "on" or "off"]) return AcerSoftware.Set(args[1] == "on");
+        if (args is ["--frames", "on" or "off", var user]) return FrameAccess.Set(args[1] == "on", user);
         // For the build on GitHub only
         if (args is ["--pause-and-die", var id] && int.TryParse(id, out var number)) return Check.PauseAndDie(number);
         using var one = new Mutex(true, LauncherCall.RunningName, out var first);

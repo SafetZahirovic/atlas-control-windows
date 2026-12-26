@@ -141,7 +141,9 @@ The wish: basically the same as on SteamOS. **Possible, and we don't have to wri
 - **Intel Graphics Software** got an overlay in May 2026, with driver 32.0.101.8801 (Alt+Shift+O). This is from a search summary of Intel's release notes. The page itself could not be read, so check it on the device.
 - **[PresentMon](https://github.com/GameTechDev/PresentMon)**, open source (MIT) and updated this month. It has its own overlay, and a service that gives the numbers to other programs.
 
-Neither was found to have the four simple levels from SteamOS. So: **take the numbers from PresentMon, and draw our own overlay.**
+Neither was found to have the four simple levels from SteamOS. So we draw our own overlay.
+
+**Built on 26 December 2026,** without PresentMon: Windows tells about every frame by itself (event tracing), and Intel's library and Windows' counters give the rest. No service or driver is needed.
 
 The levels follow [MangoHud](https://github.com/flightlessmango/MangoHud), which makes the overlay on SteamOS:
 
@@ -154,18 +156,21 @@ The levels follow [MangoHud](https://github.com/flightlessmango/MangoHud), which
 
 | Value | From | Sure? |
 |---|---|---|
-| FPS, frame times, generated frames | PresentMon | V: exists, ?: here |
-| GPU load, watts, heat, clock, memory | PresentMon or IGCL | V: exists, ?: here |
+| FPS, frame times | Windows' event tracing. Generated frames can't be told apart | V: tried on the device |
+| GPU load, watts, clock | IGCL | V: tried on the device |
+| GPU heat | IGCL doesn't tell it here | V: empty |
+| GPU memory | Windows' counters | V: tried on the device |
 | CPU load, clock, memory, network | Windows | V |
-| CPU heat and watts | PresentMon has fields for both. If they stay empty here, they need the power controller or PawnIO | ? |
+| CPU watts, chip watts | Windows' energy meter | V: tried on the device |
+| Chip heat | Power controller | V |
 | Battery, watts and time left | Windows | I |
 | Fans | Power controller | V |
 
 - **No injection.** The overlay is its own see-through window that touches go through. Better with anti-cheat than overlays inside the game, but nobody can promise it.
 - **What to test first:** a window over the game can cost delay, and can disturb VRR. Measure with and without it. In exclusive fullscreen it will probably not show.
 - **It must be cheap.** New numbers twice a second, and only the ones you see are read. Goal: under 1 % processor time. Off means that nothing runs.
-- **Generated frames:** with frame generation on, FPS looks higher than the game feels. The overlay says which of the two it counts.
-- PresentMon needs administrator rights or a special user group, so our service reads it. Its own service is another install: ask first, or build only its open source reading part into ours.
+- **Generated frames:** with frame generation on, FPS looks higher than the game feels. The tab says that it counts both.
+- Counting frames needs administrator rights or Windows' group Performance Log Users. A switch adds the user to it, and takes them out again.
 
 ### Windows services
 

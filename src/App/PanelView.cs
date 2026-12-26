@@ -38,7 +38,8 @@ public sealed class PanelView : UserControl
     public bool HasPage => _goBack is not null;
 
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
-    public event Action<bool>? DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked;
+    public event Action? OverlayChanged, TabShown;
+    public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked;
     public bool DesktopModeOn { get; set; }
 
     public PanelView(IMachine machine)
@@ -113,7 +114,7 @@ public sealed class PanelView : UserControl
     {
         Tick();
         _timer.Start();
-        _scrim.Opacity = 1;
+        _scrim.Opacity = Tab == "Overlay" ? 0 : 1;
         _move.X = 0;
         Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Loaded);
     }
@@ -137,9 +138,12 @@ public sealed class PanelView : UserControl
             "Controls" => ControlsTab(),
             "Windows" => WindowsTab(),
             "Graphics" => NotYet("Intel graphics", "Frame rate limit, low latency, frame generation and image quality."),
-            "Overlay" => NotYet("Performance overlay", "Four levels, like on SteamOS."),
+            "Overlay" => Overlay(),
             _ => LightsTab.Build(_machine)
         });
+        // The overlay is to the left of the panel, and nobody can choose it in the dark.
+        if (_timer.IsEnabled) _scrim.Opacity = tab == "Overlay" ? 0 : 1;
+        TabShown?.Invoke();
     }
 
     private void SetPage(Action? back, Control content)
@@ -577,6 +581,12 @@ public sealed class PanelView : UserControl
                 Ui.GoRow("Sticks and triggers", "Dead zones, and how far to push", () => PadPage().Sticks())),
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
             .. games, .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
+    }
+
+    private Control Overlay()
+    {
+        _refresh = null;
+        return OverlayTab.Build(_machine, () => OverlayChanged?.Invoke(), on => FrameRightAsked?.Invoke(on));
     }
 
     private PadPages? _pad;

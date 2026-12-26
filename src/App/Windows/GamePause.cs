@@ -118,6 +118,18 @@ internal sealed class GamePause(PowerSettings settings)
         return _guards[folder] = why;
     }
 
+    /// <summary>If the program of this window is a game. Doesn't look for anti-cheat.</summary>
+    internal static bool IsGame(nint window)
+    {
+        Native.GetWindowThreadProcessId(window, out var id);
+        try
+        {
+            using var p = Process.GetProcessById((int)id);
+            return PathOf((int)id) is { } path && Games.IsGame(path, Environment.GetFolderPath(Environment.SpecialFolder.Windows), () => FillsScreen(window) && ReadsControllers(p));
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
+    }
+
     private static bool FillsScreen(nint window)
     {
         if (!Native.GetWindowRect(window, out var r)) return false;

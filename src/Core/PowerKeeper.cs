@@ -34,6 +34,7 @@ public sealed class PowerSettings
     public LightSettings Lights { get; set; } = new();
     /// <summary>What was changed in the controller. The rest stays as the controller has it.</summary>
     public Dictionary<PadField, int> Pad { get; set; } = [];
+    public OverlaySettings Overlay { get; set; } = new();
     /// <summary>If the game is paused while the panel is open.</summary>
     public bool PauseGames { get; set; }
     /// <summary>Games that are never paused.</summary>

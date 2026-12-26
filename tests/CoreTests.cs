@@ -650,4 +650,53 @@ public class CoreTests
         var json = System.Text.Json.JsonSerializer.Serialize(new PowerSettings { Pad = new() { [PadField.A] = 10 } });
         Assert.Equal(10, System.Text.Json.JsonSerializer.Deserialize<PowerSettings>(json)!.Pad[PadField.A]);
     }
+
+    [Fact]
+    public void Frames_are_counted_for_each_program()
+    {
+        const long second = 10_000_000;
+        var log = new FrameLog();
+        // 60 a second, and the kernel hears each of them too
+        for (var i = 0; i < 300; i++) { log.Add(7, FrameSource.Dxgi, i * second / 60); log.Add(7, FrameSource.Kernel, i * second / 60 + 90); log.Add(8, FrameSource.Kernel, i * second / 30); }
+        var v = log.Of(7, 5 * second, second)!;
+        Assert.Equal(60, v.Fps, 0.01);
+        Assert.Equal(60, v.Low, 0.01);
+        Assert.Equal(1000 / 60.0, v.Milliseconds, 0.001);
+        Assert.Equal(120, v.Times.Length);
+        Assert.Equal(30, log.Of(8, 10 * second, second)!.Fps, 0.01);
+        Assert.Null(log.Of(9, 5 * second, second));
+        // Nothing new for two seconds, such as a paused game
+        Assert.Null(log.Of(7, 8 * second, second));
+    }
+
+    [Fact]
+    public void One_slow_frame_shows_as_low()
+    {
+        const long ms = 10_000;
+        var log = new FrameLog();
+        long t = 0;
+        for (var i = 0; i < 100; i++) log.Add(1, FrameSource.Dxgi, t += i == 50 ? 50 * ms : 10 * ms);
+        // Two that came in the wrong order
+        log.Add(1, FrameSource.Dxgi, t + 20 * ms);
+        log.Add(1, FrameSource.Dxgi, t + 10 * ms);
+        var v = log.Of(1, t + 20 * ms, 1000 * ms)!;
+        Assert.Equal(20, v.Low, 0.01);
+        Assert.All(v.Times, x => Assert.True(x is 10 or 50));
+        // Many programs over time don't fill the memory, and slow programs work too.
+        for (uint i = 100; i < 1000; i++) log.Add(i, FrameSource.Dxgi, t + i);
+        log.Add(1, FrameSource.Dxgi, t + 1000 * ms);
+        log.Add(1, FrameSource.Dxgi, t + 2900 * ms);
+        Assert.Equal(1000 / 1900.0, log.Of(1, t + 2900 * ms, 1000 * ms)!.Fps, 0.01);
+    }
+
+    [Fact]
+    public void Unknown_overlay_values_are_shown_as_a_dash()
+    {
+        Assert.Equal("–", OverlayText.Line(new(), 1).Single().Cells.Single());
+        Assert.DoesNotContain(OverlayText.Line(new(), 2), r => r.Name == "BAT");
+        Assert.Equal(["82 %", "", "14 W", "2,050 MHz"], OverlayText.Box(new() { GpuPercent = 82, GpuWatts = 14, GpuMHz = 2050 }, 3)[0].Cells);
+        Assert.Equal(["76 %", "+24 W"], OverlayText.Line(new() { BatteryPercent = 76, BatteryWatts = 24, Charging = true }, 2).Single(r => r.Name == "BAT").Cells);
+        var s = OverlaySettings.Clean(new() { Level = 9, Last = 0, Size = 5000, Background = -1, Place = (OverlayPlace)8 });
+        Assert.Equal((4, 1, 150, 0, OverlayPlace.TopLeft), (s.Level, s.Last, s.Size, s.Background, s.Place));
+    }
 }

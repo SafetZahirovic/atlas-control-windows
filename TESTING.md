@@ -131,6 +131,25 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
 
+## Performance overlay
+
+**Overlay** has four levels, like on SteamOS. It is a window of its own that clicks go through. Nothing is put into the game.
+
+- **Off means off.** Then nothing runs. With **Only in games**, nothing is read on the desktop either.
+- FPS comes from Windows itself, which tells when a program shows a frame. Windows allows that for administrators and for the group Performance Log Users. Intel's software often puts you in that group. If not, the tab has a switch, **Count frames**, that asks for administrator rights. It works after you sign out and in, and the same switch takes you out of the group again.
+- Load, watts and clock of the graphics come from Intel's driver. It doesn't tell the graphics' heat on the Atlas 8, so **Chip** shows the heat and watts of CPU and graphics together.
+- **low** is the average of the slowest 1 % of frames in the last ten seconds.
+- With frame generation, FPS counts the generated frames too.
+
+| Try | Should happen |
+|---|---|
+| Levels 1 to 4 over a game | The numbers show, and the game keeps the controller |
+| Compare FPS with Steam's or Intel's own overlay | About the same |
+| Go to the desktop, with **Only in games** on | It hides, and comes back with the game |
+| Play without it, then with it | No stutter, and the same FPS |
+| A game in exclusive fullscreen | It probably can't be seen. Choose borderless |
+| Bottom right, 150 %, background 0 % | It fits, and can still be read |
+
 ## Buttons, vibration and sticks
 
 **Controls → Controller** has a page for each. The controller does all of it by itself, so it works in every game, without a driver.

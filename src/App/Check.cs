@@ -68,6 +68,7 @@ internal static class Check
                     other.Kill(true);
                 }
                 await TryPause(c, Must);
+                await TryOverlay(c, Must);
                 Toast.Show("Desktop mode is on", "Check");
                 await Task.Delay(700);
                 Log.Add(machine.ToggleKeyboard());
@@ -81,6 +82,25 @@ internal static class Check
         Dispatcher.UIThread.MainLoop(done.Token);
         File.WriteAllText(file, Log.Report(machine) + "\n\n" + (bad.Count == 0 ? "ALL OK" : "FAILED: " + string.Join("; ", bad)));
         return bad.Count == 0 ? 0 : 1;
+    }
+
+    private static async Task TryOverlay(Controller c, Action<bool, string> must)
+    {
+        bool Counting() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("logman.exe", $"query {FrameTrace.Usual} -ets") { CreateNoWindow = true })!; p.WaitForExit(); return p.ExitCode == 0; }
+        c.Machine.SetOverlay(new() { Level = 4, OnlyInGames = true });
+        c.Overlay.Apply();
+        await Task.Delay(1500);
+        must(!c.Overlay.IsVisible && !Counting(), "no overlay on the desktop, and nothing runs");
+        c.Machine.SetOverlay(new() { Level = 4, OnlyInGames = false });
+        await Task.Delay(2500);
+        var text = c.Overlay.View?.Text ?? "";
+        must(c.Overlay.IsVisible && Counting(), "the overlay shows, and frames are counted");
+        must(System.Text.RegularExpressions.Regex.IsMatch(text, "CPU [0-9]+ %") && text.Contains("Cores ") && System.Text.RegularExpressions.Regex.IsMatch(text, "RAM [0-9.]+ GB"), $"overlay values: {text.Replace("\n", " | ")}");
+        must(Native.ProcessName(Native.GetForegroundWindow()) != "AtlasControl", "the overlay doesn't take the focus");
+        c.Machine.SetOverlay(new());
+        await Task.Delay(1500);
+        must(!c.Overlay.IsVisible && !Counting(), "the overlay is off, and nothing runs");
+        must(FrameAccess.State == FrameRight.Had, $"right to count frames: {FrameAccess.State}");
     }
 
     /// <summary>Opens the panel over a stand-in for a game that is always busy.</summary>

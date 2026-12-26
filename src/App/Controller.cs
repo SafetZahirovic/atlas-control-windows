@@ -13,6 +13,7 @@ namespace AtlasControl;
 public sealed class Controller(IMachine machine, Action exit)
 {
     private readonly ButtonListener _buttons = new();
+    private readonly Overlay _overlay = new(machine);
     private PadReader? _pads;
     private PanelView? _view;
     private Window? _window;
@@ -22,6 +23,8 @@ public sealed class Controller(IMachine machine, Action exit)
 
     public IMachine Machine => machine;
     public Window? Window => _window;
+    internal Overlay Overlay => _overlay;
+    private void Preview() => _overlay.Preview = _open && !_moving && _view!.Tab == "Overlay";
     public bool IsOpen => _open;
 
     public void Start()
@@ -36,6 +39,9 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.OnlyAtlasControlAsked += OnlyAtlasControl;
         _view.FanControlAsked += FanControl;
         _view.AcerAsked += Acer;
+        _view.OverlayChanged += _overlay.Apply;
+        _view.FrameRightAsked += FrameRights;
+        _view.TabShown += Preview;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
         _window = new Window
@@ -48,6 +54,7 @@ public sealed class Controller(IMachine machine, Action exit)
 
         if (!OperatingSystem.IsWindows()) return;
         machine.KeepPower();
+        _overlay.Apply();
         _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
         _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
         _buttons.Start();
@@ -62,7 +69,30 @@ public sealed class Controller(IMachine machine, Action exit)
     {
         if (s == Shortcut.DesktopMode) Desktop(!_view!.DesktopModeOn, true);
         else if (s == Shortcut.Keyboard) Keyboard();
-        else if (s == Shortcut.NextOverlay) Toast.Show("The overlay is not built yet", "M1 + LB works");
+        else if (s == Shortcut.NextOverlay) NextOverlay();
+    }
+
+    private void NextOverlay()
+    {
+        var s = machine.PowerSettings.Overlay.Copy();
+        s.Level = (s.Level + 1) % 5;
+        if (s.Level > 0) s.Last = s.Level;
+        machine.SetOverlay(s);
+        _overlay.Apply();
+        // Nothing else would show that it worked.
+        if (s.Level == 0 || !_overlay.IsVisible) Toast.Show(s.Level == 0 ? "The overlay is off" : $"Overlay level {s.Level}", s.Level == 0 ? "M1 + LB turns it on" : "It shows in games");
+        if (_open && _view!.Tab == "Overlay") _view.Show("Overlay");
+    }
+
+    private async void FrameRights(bool on)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        var wrong = await Task.Run(() => machine.SetFrameRight(on));
+        Log.Add($"Counting frames {(on ? "on" : "off")}: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is not null ? "Nothing changed" : on ? "Frames can be counted" : "Frames are not counted", wrong ?? "It works after you sign out and in");
     }
 
     private void Desktop(bool on, bool say)
@@ -142,6 +172,8 @@ public sealed class Controller(IMachine machine, Action exit)
         window.Activate();
         if (_pads is not null) _pads.PanelOpen = true;
         _view!.SlideIn();
+        _overlay.PanelOpen = true;
+        Preview();
         Log.Add($"Panel shown after {clock.ElapsedMilliseconds} ms");
         CountFrames(window);
         if (OperatingSystem.IsWindows()) _ = TakeFocus();
@@ -198,6 +230,7 @@ public sealed class Controller(IMachine machine, Action exit)
     {
         if (!_open || _moving) return;
         _moving = true;
+        _overlay.PanelOpen = _overlay.Preview = false;
         if (_pads is not null) _pads.PanelOpen = false;
         await _view!.SlideOut();
         // Else the game gets the press that closed the panel.
@@ -245,7 +278,7 @@ internal static class Toast
             };
             // Clicks go through it, and it never comes to the front.
             if (OperatingSystem.IsWindows())
-                _window.Opened += (_, _) => { if (_window.TryGetPlatformHandle()?.Handle is { } h) Native.SetWindowLongPtrW(h, -20, Native.GetWindowLongPtrW(h, -20) | 0x08000000 | 0x20 | 0x80); };
+                _window.Opened += (_, _) => { if (_window.TryGetPlatformHandle()?.Handle is { } h) Native.LetThrough(h); };
         }
         _title!.Text = title;
         _text!.Text = text;

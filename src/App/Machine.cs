@@ -11,6 +11,9 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
     public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>If this user may hear about frames. Had: also without this app. Ours: this app asked for it.</summary>
+public enum FrameRight { No, AfterSignIn, Ours, Had }
+
 /// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad and ReleasePower change the device.</summary>
 public interface IMachine
 {
@@ -46,6 +49,13 @@ public interface IMachine
     /// <param name="keep">False while trying: then it isn't saved.</param>
     string? SetPad(Dictionary<PadField, int> values, bool keep);
     void TestVibration();
+    /// <summary>What the overlay shows at this level. Not for the window's own thread.</summary>
+    OverlayValues ReadOverlay(int level, bool preview);
+    void StopOverlay();
+    void SetOverlay(OverlaySettings overlay);
+    FrameRight FrameRight { get; }
+    /// <summary>Returns what went wrong, or null.</summary>
+    string? SetFrameRight(bool on);
     AcerState Acer { get; }
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
@@ -117,6 +127,17 @@ public sealed class ExampleMachine : IMachine
         return null;
     }
     public void TestVibration() { }
+    public static OverlayValues Overlay { get; } = new()
+    {
+        InGame = true, Frames = new(60, 52, 16.7, [.. Enumerable.Range(0, 120).Select(i => i % 37 == 20 ? 27f : 16.7f + (i * 7 % 5 - 2) * 0.6f)]), GpuPercent = 82, GpuWatts = 14, GpuMHz = 2050, CpuPercent = 31, CpuWatts = 6, CpuMHz = 3400,
+        ChipHeat = 61, ChipWatts = 24, VideoGB = 5.1, MemoryGB = 11.4, BatteryPercent = 76, BatteryWatts = 24, BatteryLeft = new(2, 41, 0), Cores = [44, 38, 29, 21, 18, 35, 12, 9, 4, 7, 3, 2, 1, 100],
+        LeftFan = 2860, RightFan = 2840, DownMB = 1.2, UpMB = 0.1, Screen = "1920 x 1200, 120 Hz"
+    };
+    public OverlayValues ReadOverlay(int level, bool preview) => Overlay;
+    public void StopOverlay() { }
+    public void SetOverlay(OverlaySettings overlay) => PowerSettings.Overlay = overlay;
+    public FrameRight FrameRight { get; set; } = FrameRight.Had;
+    public string? SetFrameRight(bool on) { FrameRight = on ? FrameRight.AfterSignIn : FrameRight.No; return null; }
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
     public bool StartsWithWindows { get; set; }

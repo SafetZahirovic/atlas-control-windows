@@ -124,6 +124,24 @@ internal sealed partial class WindowsMachine : IMachine
 
     public void TestVibration() => PadSetup.Shake();
 
+    private OverlayReader? _overlay;
+    public OverlayValues ReadOverlay(int level, bool preview)
+    {
+        _overlay ??= new(Power, Screen);
+        _overlay.AlwaysOn = !PowerSettings.Overlay.OnlyInGames;
+        return _overlay.Read(level, preview);
+    }
+    public void StopOverlay() => _overlay?.Dispose();
+
+    public void SetOverlay(OverlaySettings overlay)
+    {
+        PowerSettings.Overlay = OverlaySettings.Clean(overlay);
+        Settings.Save(PowerSettings);
+    }
+
+    public FrameRight FrameRight => FrameAccess.State;
+    public string? SetFrameRight(bool on) => FrameAccess.Ask(on);
+
     public string? SetLights(LightSettings lights)
     {
         if (NotAllowed is { } not) return not;
@@ -182,6 +200,7 @@ internal sealed partial class WindowsMachine : IMachine
 
     public void ReleasePower()
     {
+        _overlay?.Dispose();
         _keeping?.Dispose();
         _keeping = null;
         _keys?.Dispose();

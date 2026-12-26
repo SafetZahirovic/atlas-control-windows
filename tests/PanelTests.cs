@@ -342,6 +342,66 @@ public class PanelTests
     }
 
     [Fact]
+    public Task Overlay_can_be_chosen()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(100); }
+            var changed = 0;
+            view.OverlayChanged += () => changed++;
+            view.Show("Overlay");
+            await Settle(400);
+            await Press("Overlay 3");
+            Picture(window, "Overlay-tab");
+            await Press("Place Top right");
+            view.GetVisualDescendants().OfType<Slider>().First().Focus();
+            view.Press(Pad.Right);
+            await Settle(100);
+            Assert.Equal(["Overlay 3 TopLeft 100 60 True", "Overlay 3 TopRight 100 60 True", "Overlay 3 TopRight 110 60 True"], machine.Asked);
+            Assert.Equal(3, changed);
+            Assert.DoesNotContain("Count frames", AllText(view));
+            machine.FrameRight = FrameRight.No;
+            bool? asked = null;
+            view.FrameRightAsked += on => asked = on;
+            view.Show("Overlay");
+            await Settle(100);
+            Picture(window, "Overlay-right");
+            view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).IsChecked = true;
+            Assert.True(asked);
+        }, machine);
+    }
+
+    [Fact]
+    public Task Overlay_has_four_levels() => Run(async (_, window) =>
+    {
+        var stack = new StackPanel { Spacing = 12, Margin = new(12), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        window.Content = stack;
+        window.Height = 1100;
+        var views = new List<OverlayView>();
+        foreach (var (level, background) in new[] { (1, 60), (2, 60), (2, 0), (3, 60), (4, 0) })
+        {
+            var v = new OverlayView { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+            v.Update(ExampleMachine.Overlay, new() { Level = level, Background = background });
+            views.Add(v);
+            stack.Children.Add(v);
+        }
+        await Settle(200);
+        Picture(window, "Overlay-levels");
+        Assert.Equal("FPS 60", views[0].Text);
+        Assert.Contains("GPU 82 % 14 W 2,050 MHz", views[3].Text);
+        Assert.Contains("Cores 44 % 38 % 29 % 21 %", views[4].Text);
+        Assert.Contains("FPS 60 low 52 16.7 ms", views[4].Text);
+        Assert.True(views[1].Bounds.Width < 1280 / 1.0, "the line fits on the screen of the Atlas");
+        var before = views[3].Bounds.Size;
+        views[3].Update(ExampleMachine.Overlay, new() { Level = 3, Size = 150 });
+        views[3].Update(ExampleMachine.Overlay with { Frames = null, BatteryLeft = null }, new() { Level = 3, Size = 150 });
+        await Settle(100);
+        Assert.Equal(before.Width * 1.5, views[3].Bounds.Width, 1.0);
+    });
+
+    [Fact]
     public Task Pad_vibration_and_sticks()
     {
         var machine = new CountingMachine();
@@ -427,6 +487,11 @@ public class PanelTests
         public Dictionary<PadField, int>? ReadPad() => _m.ReadPad();
         public string? SetPad(Dictionary<PadField, int> v, bool keep) { Asked.Add($"{(keep ? "Keep" : "Try")} {string.Join(" ", v.Select(x => $"{x.Key}={x.Value}"))}".Trim()); return _m.SetPad(v, keep); }
         public void TestVibration() => Asked.Add("Test");
+        public OverlayValues ReadOverlay(int level, bool preview) => _m.ReadOverlay(level, preview);
+        public void StopOverlay() { }
+        public void SetOverlay(OverlaySettings o) { Asked.Add($"Overlay {o.Level} {o.Place} {o.Size} {o.Background} {o.OnlyInGames}"); _m.SetOverlay(o); }
+        public FrameRight FrameRight { get => _m.FrameRight; set => _m.FrameRight = value; }
+        public string? SetFrameRight(bool on) => _m.SetFrameRight(on);
         public GameBehind? Game { get => _m.Game; set => _m.Game = value; }
         public void SetPauseGames(bool on) { Asked.Add($"Pause {on}"); _m.SetPauseGames(on); }
         public void SetLeftOut(string game, bool leftOut) { Asked.Add($"Leave out {game} {leftOut}"); _m.SetLeftOut(game, leftOut); }

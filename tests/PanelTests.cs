@@ -534,6 +534,10 @@ public class PanelTests
         public void SetOverlay(OverlaySettings o) { Asked.Add($"Overlay {o.Level} {o.Place} {o.Size} {o.Background} {o.OnlyInGames}"); _m.SetOverlay(o); }
         public FrameRight FrameRight { get => _m.FrameRight; set => _m.FrameRight = value; }
         public string? SetFrameRight(bool on) => _m.SetFrameRight(on);
+        public DrawsWith GameDraws { set => _m.GameDraws = value; }
+        public GraphicsValues? ReadGraphics() => _m.ReadGraphics();
+        public string? SetGraphics(GraphicsField f, int v) { Asked.Add($"{f} {v}"); return _m.SetGraphics(f, v); }
+        public string? SetOwnGraphics(bool on) { Asked.Add($"Own {on}"); return _m.SetOwnGraphics(on); }
         public GameBehind? Game { get => _m.Game; set => _m.Game = value; }
         public void SetPauseGames(bool on) { Asked.Add($"Pause {on}"); _m.SetPauseGames(on); }
         public void SetLeftOut(string game, bool leftOut) { Asked.Add($"Leave out {game} {leftOut}"); _m.SetLeftOut(game, leftOut); }
@@ -551,6 +555,50 @@ public class PanelTests
         public IReadOnlyList<string> Details() => [];
         public bool? OnlyAtlasControl => null;
         public string? SetOnlyAtlasControl(bool on) => null;
+    }
+
+    [Fact]
+    public Task Graphics_can_be_chosen_for_all_games_or_one()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            view.Show("Graphics");
+            await Settle(400);
+            Assert.Contains("For all games", AllText(view));
+            Assert.Contains("with own settings", AllText(view));
+            await Press("Frame rate limit 60");
+            await Press("Low latency Boost");
+            Assert.Equal(["FrameLimit 60", "LowLatency 2"], machine.Asked);
+            Assert.True(Named("Frame rate limit 60").Classes.Contains("accent") && Named("Low latency Boost").IsFocused);
+            Picture(window, "Graphics-all");
+            // The game is found later, without a press.
+            machine.Game = new("Example game", true, false, null);
+            await Settle(1400);
+            Assert.Contains("Now the same as all games", AllText(view));
+            await Press("Own settings");
+            await Press("Frame rate limit 40");
+            await Press("XeSS frame generation 2x");
+            Assert.Equal(["Own True", "FrameLimit 40", "FrameGeneration 1"], machine.Asked[2..]);
+            Assert.DoesNotContain("Not for", AllText(view));
+            Picture(window, "Graphics-own");
+            machine.GameDraws = DrawsWith.DirectX12;
+            view.Show("Graphics");
+            await Settle(400);
+            Assert.Contains("Not for Example game: it uses DirectX 12, and Intel offers this for DirectX 9 and 11.", AllText(view));
+            Picture(window, "Graphics-12");
+            var scroll = view.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.IsEffectivelyVisible);
+            scroll.ScrollToEnd();
+            await Settle(100);
+            Picture(window, "Graphics-end");
+            var low = scroll.Offset.Y;
+            await Press("Sharpness of the screen 2");
+            Assert.True(low > 100 && Math.Abs(scroll.Offset.Y - low) < 60, $"scrolled from {low} to {scroll.Offset.Y}");
+            await Press("Own settings");
+            Assert.True(Named("Frame rate limit 60").Classes.Contains("accent") && Named("Sharpness of the screen 2").Classes.Contains("accent"));
+        }, machine);
     }
 
     [Fact]

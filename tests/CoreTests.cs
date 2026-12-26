@@ -700,4 +700,27 @@ public class CoreTests
         Assert.Equal((30, 30, 20), (s.Smooth, new OverlaySettings().Smooth, OverlaySettings.Clean(new() { Smooth = 20 }).Smooth));
         Assert.Equal((4, 1, 150, 0, OverlayPlace.TopLeft), (s.Level, s.Last, s.Size, s.Background, s.Place));
     }
+
+    [Fact]
+    public void Graphics_only_allows_what_the_driver_offers()
+    {
+        var all = Enum.GetValues<GraphicsField>().ToDictionary(f => f, GraphicsRules.Usual);
+        var v = new GraphicsValues(all, new() { [GraphicsField.FrameLimit] = 40 }, new() { [GraphicsField.FrameLimit] = (DrawsWith)3 }, "Game", DrawsWith.DirectX12, 0x2D, 5);
+        Assert.Equal((40, 1), (v.Now(GraphicsField.FrameLimit), v.Now(GraphicsField.FrameSync)));
+        Assert.True(GraphicsRules.Misses(GraphicsField.FrameLimit, v) && !GraphicsRules.Misses(GraphicsField.LowLatency, v) && !GraphicsRules.Misses(GraphicsField.FrameLimit, v with { GameDraws = 0 }));
+        foreach (var (f, good, bad) in new (GraphicsField, int[], int[])[]
+        {
+            (GraphicsField.FrameLimit, GraphicsRules.Limits, [-1, 10, 29, 301]), (GraphicsField.LowLatency, [0, 1, 2], [-1, 3]), (GraphicsField.FrameSync, [1, 4, 8, 32], [0, 2, 5, 16, 64]),
+            (GraphicsField.FrameGeneration, [0, 3], [-1, 4]), (GraphicsField.Endurance, [0, 3, 9], [-1, 4]), (GraphicsField.Sharpness, [0, 5], [-1, 6])
+        })
+        {
+            Assert.All(good, x => Assert.True(GraphicsRules.Allowed(f, x, v), $"{f} {x}"));
+            Assert.All(bad, x => Assert.False(GraphicsRules.Allowed(f, x, v), $"{f} {x}"));
+        }
+        all.Remove(GraphicsField.LowLatency);
+        Assert.False(GraphicsRules.Allowed(GraphicsField.LowLatency, 1, v));
+        Assert.Equal(["", "DirectX 11", "DirectX 11 and 12", "DirectX 9, 11, 12 and Vulkan"], new[] { 0, 2, 6, 15 }.Select(x => GraphicsRules.Names((DrawsWith)x)));
+        Assert.Equal((DrawsWith.DirectX12, DrawsWith.DirectX11, DrawsWith.Vulkan, DrawsWith.Unknown),
+            (GraphicsRules.Draws(["d3d11.dll", "D3D12Core.dll"]), GraphicsRules.Draws(["D3D11.dll", "vulkan-1.dll"]), GraphicsRules.Draws(["vulkan-1.dll"]), GraphicsRules.Draws(["user32.dll"])));
+    }
 }

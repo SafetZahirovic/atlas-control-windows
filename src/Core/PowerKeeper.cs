@@ -39,6 +39,8 @@ public sealed class PowerSettings
     public bool PauseGames { get; set; }
     /// <summary>Games that are never paused.</summary>
     public List<string> LeftOut { get; set; } = [];
+    /// <summary>Games whose own graphics settings were turned off again. They get what all games get.</summary>
+    public List<string> GraphicsLikeAll { get; set; } = [];
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

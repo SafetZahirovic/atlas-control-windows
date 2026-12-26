@@ -137,7 +137,7 @@ public sealed class PanelView : UserControl
             "Screen" => ScreenTab(),
             "Controls" => ControlsTab(),
             "Windows" => WindowsTab(),
-            "Graphics" => NotYet("Intel graphics", "Frame rate limit, low latency, frame generation and image quality."),
+            "Graphics" => Graphics(),
             "Overlay" => Overlay(),
             _ => LightsTab.Build(_machine)
         });
@@ -581,6 +581,13 @@ public sealed class PanelView : UserControl
                 Ui.GoRow("Sticks and triggers", "Dead zones, and how far to push", () => PadPage().Sticks())),
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
             .. games, .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
+    }
+
+    private Control Graphics()
+    {
+        var tab = new GraphicsTab(_machine);
+        _refresh = tab.Refresh;
+        return tab.Page;
     }
 
     private Control Overlay()

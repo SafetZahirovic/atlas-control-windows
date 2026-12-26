@@ -302,6 +302,72 @@ internal sealed partial class WindowsMachine : IMachine
         finally { Native.CloseHandle(h); }
     }
 
+    private readonly Lock _graphicsLock = new();
+
+    public GraphicsValues? ReadGraphics()
+    {
+        lock (_graphicsLock)
+        {
+            try { using var g = new IntelGraphics(); return Graphics(g, Pausing.Program); }
+            catch (Exception e) { Log.Add($"Graphics settings: {e.Message}"); return null; }
+        }
+    }
+
+    /// <summary>The driver can't forget a game's own settings. So a game that should be like all games gets the same values, and is on a list.</summary>
+    private GraphicsValues Graphics(IntelGraphics g, (int Id, string File)? game)
+    {
+        var name = game is { } x && x.File.Length <= 100 ? x.File : null;
+        var v = g.Read(name, name is null ? null : Games.Name(name), name is null ? 0 : DrawsWith(game!.Value.Id));
+        return name is not null && SameAsAll(name) ? v with { Own = null } : v;
+    }
+
+    private bool SameAsAll(string file) => PowerSettings.GraphicsLikeAll.Contains(file, StringComparer.OrdinalIgnoreCase);
+
+    private static DrawsWith DrawsWith(int id)
+    {
+        try { using var p = Process.GetProcessById(id); return GraphicsRules.Draws(p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName)); }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or ArgumentException) { return 0; }
+    }
+
+    private string? ChangeGraphics(Func<IntelGraphics, GraphicsValues, string?, string?> change)
+    {
+        if (NotAllowed is { } not) return not;
+        lock (_graphicsLock)
+        {
+            try
+            {
+                using var g = new IntelGraphics();
+                var now = Graphics(g, Pausing.Program);
+                return change(g, now, now.Game is null ? null : Pausing.Program?.File);
+            }
+            catch (Exception e) { Log.Add($"Graphics settings: {e.Message}"); return e.Message; }
+        }
+    }
+
+    public string? SetGraphics(GraphicsField field, int value) => ChangeGraphics((g, now, game) =>
+    {
+        if (!GraphicsRules.Allowed(field, value, now)) return "the driver doesn't offer this";
+        var one = now.Own is not null && field != GraphicsField.Sharpness ? game : null;
+        if (field == GraphicsField.FrameGeneration && one is null) return "this is only for one game";
+        var wrong = g.Set(field, value, one);
+        Log.Add($"Graphics: {field} {value} for {(one is null ? "all games" : Games.Name(one))}: {wrong ?? "done"}");
+        if (wrong is null && one is null && field != GraphicsField.Sharpness)
+            foreach (var same in PowerSettings.GraphicsLikeAll) wrong ??= g.Set(field, value, same);
+        return wrong;
+    });
+
+    public string? SetOwnGraphics(bool on) => ChangeGraphics((g, now, game) =>
+    {
+        if (game is null) return "there is no game";
+        string? wrong = null;
+        foreach (var f in GraphicsRules.ForOneGame.Where(now.Has)) wrong ??= g.Set(f, now.All[f], game);
+        Log.Add($"Graphics: own settings for {Games.Name(game)} {(on ? "on" : "off")}: {wrong ?? "done"}");
+        if (wrong is not null) return wrong;
+        PowerSettings.GraphicsLikeAll = [.. PowerSettings.GraphicsLikeAll.Where(x => !x.Equals(game, StringComparison.OrdinalIgnoreCase)), .. on ? Array.Empty<string>() : [game]];
+        Settings.Save(PowerSettings);
+        return null;
+    });
+
     public bool? OnlyAtlasControl => ButtonSwitch.IsOn;
     public string? SetOnlyAtlasControl(bool on) => ButtonSwitch.Ask(on);
 

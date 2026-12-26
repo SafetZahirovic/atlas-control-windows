@@ -14,7 +14,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
 /// <summary>If this user may hear about frames. Had: also without this app. Ours: this app asked for it.</summary>
 public enum FrameRight { No, AfterSignIn, Ours, Had }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad, SetGraphics, SetOwnGraphics and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -58,6 +58,12 @@ public interface IMachine
     FrameRight FrameRight { get; }
     /// <summary>Returns what went wrong, or null.</summary>
     string? SetFrameRight(bool on);
+    /// <summary>What Intel's driver has, for all games and the one behind the panel. Null when it doesn't answer. Not for the window's own thread.</summary>
+    GraphicsValues? ReadGraphics();
+    /// <summary>For the game behind the panel when it has settings of its own, else for all games. Returns what went wrong, or null.</summary>
+    string? SetGraphics(GraphicsField field, int value);
+    /// <summary>Gives the game behind the panel settings of its own, or makes it the same as all games again.</summary>
+    string? SetOwnGraphics(bool on);
     AcerState Acer { get; }
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
@@ -149,6 +155,15 @@ public sealed class ExampleMachine : IMachine
     public void StopOverlay() { }
     public void SetOverlay(OverlaySettings overlay) => PowerSettings.Overlay = overlay;
     public FrameRight FrameRight { get; set; } = FrameRight.Had;
+    public Dictionary<GraphicsField, int> Graphics { get; } = Enum.GetValues<GraphicsField>().ToDictionary(f => f, GraphicsRules.Usual);
+    private Dictionary<GraphicsField, int>? _ownGraphics;
+    public DrawsWith GameDraws { get; set; } = DrawsWith.DirectX11;
+    public GraphicsValues? ReadGraphics() => new(new(Graphics), _ownGraphics is null || Game is null ? null : new(_ownGraphics), new()
+    {
+        [GraphicsField.FrameLimit] = (DrawsWith)3, [GraphicsField.LowLatency] = (DrawsWith)3, [GraphicsField.FrameSync] = (DrawsWith)6, [GraphicsField.Endurance] = (DrawsWith)6
+    }, Game?.Name, Game is null ? 0 : GameDraws, 0x2D, 5);
+    public string? SetGraphics(GraphicsField field, int value) { (Game is null || field == GraphicsField.Sharpness ? Graphics : _ownGraphics ?? Graphics)[field] = value; return null; }
+    public string? SetOwnGraphics(bool on) { _ownGraphics = on ? new(Graphics) : null; return null; }
     public string? SetFrameRight(bool on) { FrameRight = on ? FrameRight.AfterSignIn : FrameRight.No; return null; }
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }

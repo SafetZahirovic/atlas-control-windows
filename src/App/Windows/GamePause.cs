@@ -21,6 +21,9 @@ internal sealed class GamePause(PowerSettings settings)
         get { lock (_lock) return _game is { } g ? new(Games.Name(g.Path), _hold != 0, settings.LeftOut.Contains(Games.Name(g.Path), StringComparer.OrdinalIgnoreCase), g.Never) : null; }
     }
 
+    /// <summary>The game's process and the name of its file, for the graphics driver.</summary>
+    public (int Id, string File)? Program { get { lock (_lock) return _game is { } g ? (g.Id, g.Path[(g.Path.LastIndexOf('\\') + 1)..]) : null; } }
+
     /// <summary>Finds out if this window is a game. Looks through its folder the first time, so not for the window's own thread.</summary>
     public void Look(nint window)
     {

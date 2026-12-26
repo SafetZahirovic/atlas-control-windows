@@ -19,6 +19,8 @@ public static class Log
 
     public static string[] Last(int count) { lock (Lines) return Lines.TakeLast(count).ToArray(); }
 
+    private static string Graphics(Core.GraphicsValues? v) => v is null ? "no answer" : string.Join(", ", v.All.Select(x => $"{x.Key} {x.Value}{(v.Works.TryGetValue(x.Key, out var w) ? $" ({Core.GraphicsRules.Names(w)})" : "")}")) + $", syncs 0x{v.Syncs:X}, sharpest {v.MostSharp}";
+
     public static string Report(IMachine machine)
     {
         var i = machine.Info;
@@ -31,6 +33,7 @@ public static class Log
             $"Lights: {(OperatingSystem.IsWindows() && machine.Info.IsAtlas8 ? Windows.Lights.Look() : "not here")}",
             $"Controller: {(OperatingSystem.IsWindows() && machine.Info.IsAtlas8 ? Windows.PadSetup.Look() : "not here")}",
             $"Overlay: level {machine.PowerSettings.Overlay.Level}, counting frames: {machine.FrameRight}",
+            $"Graphics: {Graphics(machine.ReadGraphics())}",
             $"Pause games: {machine.PowerSettings.PauseGames}, left out: {string.Join(", ", machine.PowerSettings.LeftOut)}",
             $"PredatorSense: {machine.Acer}, M1 and M2: {machine.BackKeys()?.ToString() ?? "unknown"}, starts with Windows: {machine.StartsWithWindows}",
             $"Fan service: {(machine.FanControl is { } f ? f ? "installed" : "not installed" : "not available")}, {machine.PowerSettings.Fans}, {machine.Fans?.ToString() ?? "not in use"}",

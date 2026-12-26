@@ -131,6 +131,23 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
 
+## Intel graphics
+
+**Graphics** sets Intel's own driver. The driver keeps the settings, so Intel's app shows the same, and they stay without Atlas Control.
+
+- Each setting says in which games it works. Over a game, the panel looks how that game draws, and says so if a setting isn't for it.
+- **Own settings** starts with the same values as all games. The driver can't forget a game, so turning it off gives the game the same values as all games, also when those change later here. Changes in Intel's app are not followed.
+- Endurance Gaming and frame generation count after the game restarts.
+- `AtlasControl.exe --graphics-try <file>` tries every choice and puts it back at once.
+
+| Try | Should happen |
+|---|---|
+| Limit 40 in a DirectX 11 game | The overlay shows about 40 FPS, without a restart |
+| Own settings for a game, another limit | Only that game has it |
+| XeSS frame generation 2x, in a game that has it | After a restart, FPS is about twice as high |
+| Sharpness 5, then off | Letters get sharper at once, and go back |
+| Change something in Intel's app, then open the panel | It shows the same |
+
 ## Performance overlay
 
 **Overlay** has four levels, like on SteamOS. It is a window of its own that clicks go through. Nothing is put into the game.

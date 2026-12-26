@@ -107,7 +107,9 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 
 ### Intel graphics
 
-The wish: everything from Intel Graphics Software, inside the panel. **Most of it is possible.** Intel has an official library for this, [IGCL](https://github.com/intel/drivers.gpu.control-library). It comes with the graphics driver, and Intel lets other programs use it on Intel hardware. The functions below are in its public header. Which of them the Atlas answers to is **not known**: the library can be asked, and the panel shows only what it says yes to.
+The wish: everything from Intel Graphics Software, inside the panel. **Most of it is possible.** Intel has an official library for this, [IGCL](https://github.com/intel/drivers.gpu.control-library). It comes with the graphics driver, and Intel lets other programs use it on Intel hardware. The functions below are in its public header. The panel asks the library and shows only what it says yes to.
+
+**Built on 26 December 2026.** Tried on the Atlas 8 with driver 32.0.101.8826: frame rate limit, low latency, frame sync, Endurance Gaming, XeSS frame generation for one game, and sharpness can be read, set and put back, without administrator rights. The driver offers **no** anisotropic or texture filtering, MSAA, tessellation or Speed Frame here, and lists CMAA without any choices. **The frame rate limit and low latency are only for DirectX 9 and 11**, by the driver's own words. Measured: a limit of 45 did nothing in a DirectX 12 game.
 
 | Setting | In Intel's library | Sure? | When |
 |---|---|---|---|

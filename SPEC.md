@@ -8,7 +8,7 @@ Status: idea only, 26 December 2026. Nothing is built, and nothing here was trie
 
 The conditions:
 
-1. **The Predator button must be tested first.** Its press can be read without Acer's software. What is not known is how to stop PredatorSense from opening too, without turning off more of Acer's software than needed.
+1. **The Predator button must be tested first.** Its press can be read without Acer's software. We now know [what opens PredatorSense](#the-predator-button). Stopping only that is not tried yet.
 2. **It can't be on top of everything.** It works over the desktop and borderless games. A game in true exclusive fullscreen will probably minimise while the panel is open.
 3. **Not every feature should come along.** Some are already in Windows, some only make sense on Linux, and remapping every button would need extra drivers.
 4. **Only one program may control the hardware at a time.**
@@ -320,7 +320,9 @@ Measured by LibHandheld on a real Atlas 8 in Windows:
 | Hold, right | The key **F22**, from a small keyboard inside the controller (**V**) |
 | Short press, left | Its own HID report. With Acer's software running, Win+G follows (**V**) |
 
-With all of Acer's software off, PredatorSense no longer opens (**V**). *Which part* opens it is not known (**?**).
+With all of Acer's software off, PredatorSense no longer opens (**V**).
+
+**What opens it**, found on an Atlas 8 on 26 December 2026 (PredatorSense 1.0.1563.0, **V**): each short press makes `PredatorHandheldLauncher.exe` run, and that shows or hides PredatorSense. The left button runs the same program with `/launch-widget`. The only Acer program found with this path in it is `AcerHardwareService.exe`, so that most likely starts it. The path is fixed in the program, and that service has other jobs too, such as sound modes, so turning the service off is too much. The best place to step in is the launcher, and only when it runs without extra words. View + Menu does not start it.
 
 Three steps, from safest:
 
@@ -442,7 +444,7 @@ First the performance overlay, desktop mode and the graphics settings, since the
 
 ## Still open
 
-1. What opens PredatorSense, and can only that be turned off?
+1. Can we stop only the launcher that opens PredatorSense, without losing the left button?
 2. Can the panel take focus from a game every time?
 3. Does the controller reach the panel while Steam runs?
 4. Do Acer's services overwrite our power, fan and light settings, and how fast?

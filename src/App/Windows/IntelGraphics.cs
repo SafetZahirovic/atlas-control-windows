@@ -186,8 +186,8 @@ internal sealed unsafe class IntelGraphics : IDisposable
             if (ctlGetSharpnessCaps(o, caps) != 0 || caps[12] is 0 or > 4) continue;
             *(byte**)(caps + 16) = filters;
             if (ctlGetSharpnessCaps(o, caps) != 0) continue;
-            for (var i = 0; i < caps[12]; i++)
-                if (*(uint*)(filters + 20 * i) == Adaptive) return (o, (int)*(float*)(filters + 20 * i + 8));
+            // On the Atlas the filter calls itself the other kind, but the flags are right.
+            if ((*(uint*)(caps + 8) & Adaptive) != 0) return (o, (int)Math.Clamp(*(float*)(filters + 8), 0, 10));
         }
         return null;
     }

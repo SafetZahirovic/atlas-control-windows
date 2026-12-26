@@ -591,7 +591,10 @@ public class PanelTests
             {
                 view.GetVisualDescendants().OfType<Slider>().First(s => Avalonia.Automation.AutomationProperties.GetName(s) == name).Focus();
                 // Without waiting, because on a slow computer that would be more than one change.
+                var before = machine.Asked.Count;
                 for (var i = 0; i < times; i++) view.Press(to);
+                // The change comes a moment later, and on a slow computer later than that.
+                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == before && Environment.TickCount64 < end;) await Settle(50);
                 await Settle(700);
             }
             view.Show("Controls");

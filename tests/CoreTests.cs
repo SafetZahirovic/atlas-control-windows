@@ -149,4 +149,41 @@ public class CoreTests
         Assert.Equal(0, Moves.Next(b, -1, Pad.Down));
         Assert.Equal(-1, Moves.Next([], 0, Pad.Down));
     }
+
+    // Real answers from an Atlas 8 with BIOS 1.05
+    private static byte[] Answer(string start) { var b = new byte[64]; Convert.FromHexString(start).CopyTo(b, 0); return b; }
+
+    [Fact]
+    public void Power_controller_answers_are_understood()
+    {
+        Assert.Equal(PowerMode.Balance, PowerAnswers.Mode(Answer("00E0010000")));
+        Assert.Null(PowerAnswers.Mode(Answer("00E0010009")));
+        var balance = Answer("00E00200FF00230028004100FFFF");
+        Assert.Equal((35, 65), PowerAnswers.Limits(balance, PowerMode.Balance));
+        Assert.Null(PowerAnswers.Limits(balance, PowerMode.Turbo));
+        Assert.Equal(95, PowerAnswers.Charge(Answer("00E0030B0003015F5AFF")));
+        Assert.Equal(100, PowerAnswers.Charge(Answer("00E0030B0003003232FF")));
+        Assert.Equal(100, PowerAnswers.Charge(Answer("00E0030BFFFFFFFFFFFF")));
+        Assert.Null(PowerAnswers.Charge(Answer("00E0030B01030105FFFF")));
+        Assert.Equal(4015, PowerAnswers.Fan(Answer("00E008000002 04AF0F".Replace(" ", ""))));
+        Assert.Null(PowerAnswers.Fan(Answer("00E00800000204FFFF")));
+        Assert.Equal(75, PowerAnswers.Temperature(Answer("00E008000002014B00")));
+        Assert.Null(PowerAnswers.Temperature(Answer("00E008000002010000")));
+    }
+
+    [Fact]
+    public void Power_controller_is_only_asked_never_told()
+    {
+        PowerQuestion[] all = [PowerQuestion.Mode, PowerQuestion.Charge, PowerQuestion.CpuTemperature, PowerQuestion.LeftFan, PowerQuestion.RightFan, .. Enum.GetValues<PowerMode>().Select(PowerQuestion.Limits)];
+        foreach (var q in all)
+        {
+            var m = q.Message(64);
+            Assert.Equal((0, 0xA0), (m[0], m[1]));
+            // 1 in this place would write
+            Assert.Equal(2, m[4]);
+        }
+        Assert.Equal("00A0030B0203", Convert.ToHexString(PowerQuestion.Charge.Message(64), 0, 6));
+        Assert.True(PowerQuestion.Mode.IsAnswer(Answer("00E0010000")));
+        Assert.False(PowerQuestion.Mode.IsAnswer(Answer("00E0080000")));
+    }
 }

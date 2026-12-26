@@ -84,7 +84,7 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 | Own fan curve | **Different, and easier than on Linux:** through Windows' WMI, no driver of our own. Needs administrator rights. Must be sent again every second, and the firmware did not step in at 95 °C in their test, so our own protection must be solid | V | 2 |
 | CPU boost on, capped, off | **Different.** Windows power plan settings. The three levels need new measurements | I | 2 |
 | Battery charge limit, 60 to 95 % | **Likely the same**, same command. Writing is measured; that charging really stops there is not | V / ? | 1 |
-| Temperatures and power use | **Different.** Fan speed from the power controller. Some values may need the PawnIO driver | I | 1, as far as possible without a driver |
+| Temperatures and power use | **Different.** Fan speeds and CPU temperature come from the power controller, without administrator rights or a driver. Other values may need the PawnIO driver | V | 1 |
 | Own settings for each game | **Different.** Follow the program in front instead of Steam | I | 2 |
 | Ultra quiet in Steam's menus | **Different.** Could be "quiet when no game is in front" | I | 3 |
 | Freeze the game | Risky with anti-cheat, and no official way found | ? | – |
@@ -352,6 +352,7 @@ Avalonia, no hardware access             power, fans, lights, limits, undo log
 ```
 
 - **Panel:** C# with [Avalonia](https://avaloniaui.net/), our own look close to Windows 11. We first planned WinUI 3, but Avalonia can also be built, run and tested on a Mac or Linux, so most work needs no Windows device. The panel stays loaded, so it opens at once. That costs memory all the time, and low memory use is a goal: every Windows build measures it. On the Atlas 8 it uses about 114 MB right after the start, drawn by the CPU. Drawn with the graphics card it was about 220 MB, because that loads Intel's driver into the app. Moving around with a controller is our own code.
+- **Reading needs no service:** on an Atlas 8 with BIOS 1.05 a normal program can read the power mode, watt limits, fan speeds, CPU temperature and charge limit (**V**). Setting the mode and the charge limit uses the same channel, so probably needs none either (**I**).
 - **Service:** needed because the fan interface refused normal users (**V**). It accepts only a short list of commands with checked ranges, only from the signed-in user, never "write these bytes".
 - **Hardware code:** start from [LibHandheld](https://github.com/KillerPixelCrew/LibHandheld) (MIT, .NET), with credit. It knows this exact model and restores settings. Don't copy code from WSGM (GPL-3.0) unless this project is GPL too.
 - **No kernel driver of our own.** Windows only loads new ones [signed by Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-requirements--windows-vista-and-later-). If something needs low-level access later, [PawnIO](https://pawnio.eu/) is signed; ask before installing it. Never ask people to turn off Memory Integrity or other Windows protection.

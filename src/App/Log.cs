@@ -26,7 +26,7 @@ public static class Log
         [
             "Atlas Control test report", $"Version {typeof(Log).Assembly.GetName().Version}",
             "Read this before you share it. It has program names, but no files, network names or accounts.", "",
-            $"Model: {i.Maker} {i.Model}", $"BIOS: {i.Bios}", $"Windows: {i.Windows}", $"Screen: {machine.Screen()}",
+            $"Model: {i.Maker} {i.Model}", $"BIOS: {i.Bios}", $"Windows: {i.Windows}", $"Screen: {machine.Screen()}", $"Power: {machine.Power()}",
             $"Predator button opens only Atlas Control: {machine.OnlyAtlasControl?.ToString() ?? "not available"}",
             $"This app uses: {Environment.WorkingSet / 1048576} MB", "",
             "Devices and programs", .. machine.Details(), "", "What happened", .. Last(Max)

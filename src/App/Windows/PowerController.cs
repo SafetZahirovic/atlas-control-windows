@@ -1,0 +1,125 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using AtlasControl.Core;
+using Microsoft.Win32.SafeHandles;
+
+namespace AtlasControl.Windows;
+
+/// <summary>Asks the power controller of the Atlas 8 for its values. Needs no administrator rights.</summary>
+internal sealed class PowerController
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Interface { public int Size; public Guid Class; public int Flags; public nint Reserved; }
+    [DllImport("hid")] private static extern void HidD_GetHidGuid(out Guid g);
+    [DllImport("hid")] private static extern bool HidD_GetPreparsedData(SafeFileHandle h, out nint p);
+    [DllImport("hid")] private static extern bool HidD_FreePreparsedData(nint p);
+    [DllImport("hid")] private static extern int HidP_GetCaps(nint p, [Out] ushort[] caps);
+    [DllImport("hid", SetLastError = true)] private static extern bool HidD_SetFeature(SafeFileHandle h, byte[] b, int n);
+    [DllImport("hid", SetLastError = true)] private static extern bool HidD_GetFeature(SafeFileHandle h, byte[] b, int n);
+    [DllImport("setupapi", CharSet = CharSet.Unicode)] private static extern nint SetupDiGetClassDevsW(ref Guid g, nint name, nint parent, int flags);
+    [DllImport("setupapi")] private static extern bool SetupDiEnumDeviceInterfaces(nint set, nint device, ref Guid g, int index, ref Interface d);
+    [DllImport("setupapi", CharSet = CharSet.Unicode)] private static extern bool SetupDiGetDeviceInterfaceDetailW(nint set, ref Interface d, nint buffer, int size, out int needed, nint info);
+    [DllImport("setupapi")] private static extern bool SetupDiDestroyDeviceInfoList(nint set);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint how, uint flags, nint template);
+
+    private const byte Report = 0xA0;
+    private SafeFileHandle? _device;
+    private int _length;
+    private string? _said;
+
+    /// <summary>Null when it can't be read. Can take a moment, so not for the window's own thread.</summary>
+    public PowerValues? Read()
+    {
+        lock (this)
+        {
+            try
+            {
+                _device ??= Open();
+                var mode = PowerAnswers.Mode(Ask(PowerQuestion.Mode));
+                var limits = mode is { } m ? PowerAnswers.Limits(Ask(PowerQuestion.Limits(m)), m) : null;
+                var values = new PowerValues(mode, limits?.Steady, limits?.Short, PowerAnswers.Charge(Ask(PowerQuestion.Charge)),
+                    PowerAnswers.Fan(Ask(PowerQuestion.LeftFan)), PowerAnswers.Fan(Ask(PowerQuestion.RightFan)), PowerAnswers.Temperature(Ask(PowerQuestion.CpuTemperature)));
+                Say($"Power controller: mode {mode}, {limits?.Steady}/{limits?.Short} W, charge limit {values.ChargeLimit} %");
+                return values;
+            }
+            catch (Exception e)
+            {
+                // It can come back as a new device after sleep
+                _device?.Dispose();
+                _device = null;
+                Say($"Power controller: {e.Message}");
+                return null;
+            }
+        }
+    }
+
+    // Only what is new, so a value read every second doesn't fill the report.
+    private void Say(string text)
+    {
+        if (text != _said) Log.Add(text);
+        _said = text;
+    }
+
+    private SafeFileHandle Open()
+    {
+        HidD_GetHidGuid(out var hid);
+        var set = SetupDiGetClassDevsW(ref hid, 0, 0, 0x12);
+        try
+        {
+            var d = new Interface { Size = Marshal.SizeOf<Interface>() };
+            for (var i = 0; SetupDiEnumDeviceInterfaces(set, 0, ref hid, i, ref d); i++)
+            {
+                SetupDiGetDeviceInterfaceDetailW(set, ref d, 0, 0, out var needed, 0);
+                var buffer = Marshal.AllocHGlobal(needed);
+                string path;
+                try
+                {
+                    Marshal.WriteInt32(buffer, 8);
+                    if (!SetupDiGetDeviceInterfaceDetailW(set, ref d, buffer, needed, out _, 0)) continue;
+                    path = Marshal.PtrToStringUni(buffer + 4)!;
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+                if (!path.Contains("1025174b", StringComparison.OrdinalIgnoreCase)) continue;
+                using var look = CreateFileW(path, 0, 3, 0, 3, 0, 0);
+                if (look.IsInvalid || !HidD_GetPreparsedData(look, out var parsed)) continue;
+                var caps = new ushort[32];
+                HidP_GetCaps(parsed, caps);
+                HidD_FreePreparsedData(parsed);
+                if (caps[0] != 1 || caps[1] != 0xFF05 || caps[4] < 29) continue;
+                _length = caps[4];
+                var device = CreateFileW(path, 0xC0000000, 3, 0, 3, 0, 0);
+                if (device.IsInvalid) throw new Win32Exception();
+                return device;
+            }
+        }
+        finally { SetupDiDestroyDeviceInfoList(set); }
+        throw new IOException("not found");
+    }
+
+    private byte[] Ask(PowerQuestion question)
+    {
+        // Acer's software holds this lock too, while it asks something.
+        using var turn = new Mutex(false, @"Global\ECHIDFeatureVID_1025&PID_174B");
+        bool mine;
+        try { mine = turn.WaitOne(1000); } catch (AbandonedMutexException) { mine = true; }
+        if (!mine) throw new TimeoutException("busy");
+        try
+        {
+            for (var left = 2; ; left--)
+            {
+                var report = new byte[_length];
+                report[0] = Report;
+                question.Message(_length - 1).CopyTo(report, 1);
+                if (!HidD_SetFeature(_device!, report, _length)) throw new Win32Exception();
+                Thread.Sleep(20);
+                Array.Clear(report);
+                report[0] = Report;
+                if (!HidD_GetFeature(_device!, report, _length)) throw new Win32Exception();
+                var answer = report[1..];
+                if (question.IsAnswer(answer)) return answer;
+                if (left == 0) throw new IOException("unexpected answer " + Convert.ToHexString(answer, 0, 8));
+                Thread.Sleep(50);
+            }
+        }
+        finally { turn.ReleaseMutex(); }
+    }
+}

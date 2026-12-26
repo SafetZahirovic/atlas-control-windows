@@ -16,6 +16,8 @@ public interface IMachine
 {
     MachineInfo Info { get; }
     LiveValues Live();
+    /// <summary>From the power controller of the Atlas. Null when it can't be read. Not for the window's own thread.</summary>
+    PowerValues? Power();
     ScreenInfo? Screen();
     List<ServiceRow> Services();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
@@ -33,6 +35,7 @@ public sealed class ExampleMachine : IMachine
 {
     public MachineInfo Info => new("Example", "Example PA08-I51", "1.00", "Example");
     public LiveValues Live() => new(76, 24.1, false, 31, 11.4, 24);
+    public PowerValues Power() => new(PowerMode.Balance, 35, 65, 95, 3120, 3080, 61);
     public ScreenInfo Screen() => new(1920, 1200, 120, 150);
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }

@@ -10,6 +10,10 @@ namespace AtlasControl.Windows;
 internal sealed partial class WindowsMachine : IMachine
 {
     private long _idle, _total;
+    private readonly PowerController _power = new();
+
+    // Only on the model it is known for
+    public PowerValues? Power() => Info.IsAtlas8 ? _power.Read() : null;
 
     public MachineInfo Info { get; } = ReadInfo();
 

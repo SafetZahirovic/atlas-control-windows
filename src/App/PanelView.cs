@@ -262,10 +262,46 @@ public sealed class PanelView : UserControl
         };
         _refresh();
         var info = _machine.Info;
-        return Ui.Stack(Ui.Head("Right now"), Ui.CardOf(grid),
+        return Ui.Stack([Ui.Head("Right now"), Ui.CardOf(grid), .. info.IsAtlas8 ? PowerCards() : [],
             Ui.Head("This device"),
             Ui.CardOf(Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows)),
-            NotYetCard("Power modes, fans and charge limit", "This test build changes nothing on the hardware."));
+            NotYetCard("Changing power, fans and charge limit", "This build only shows them. Change them in PredatorSense.")]);
+    }
+
+    private PowerValues? _power;
+    private bool _asking;
+
+    private Control[] PowerCards()
+    {
+        TextBlock mode = Value(), watts = Value(), charge = Value(), fans = Value(), heat = Value();
+        void Fill()
+        {
+            var p = _power;
+            mode.Text = p?.Mode?.ToString() ?? "–";
+            watts.Text = p?.SteadyWatts is { } w ? $"{w} W, short {p.ShortWatts} W" : "–";
+            charge.Text = p?.ChargeLimit switch { null => "–", 100 => "Off", var c => $"{c} %" };
+            fans.Text = $"{Rpm(p?.LeftFan)}  ·  {Rpm(p?.RightFan)}";
+            heat.Text = p?.CpuTemperature is { } t ? $"{t} °C" : "–";
+        }
+        Fill();
+        var others = _refresh;
+        _refresh = async () =>
+        {
+            others?.Invoke();
+            if (_asking) return;
+            _asking = true;
+            try { _power = await Task.Run(_machine.Power); }
+            finally { _asking = false; }
+            Fill();
+        };
+        _refresh();
+        return
+        [
+            Ui.Head("Power and fans"),
+            Ui.CardOf(Ui.Row("Power mode", null, mode), Ui.Row("CPU may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat), Ui.Row("Charge limit", null, charge))
+        ];
+        static TextBlock Value() => Ui.Text("–", color: Ui.Dim);
+        static string Rpm(int? rpm) => rpm switch { null => "–", 0 => "Off", _ => $"{rpm} RPM" };
     }
 
     private Control ScreenTab()

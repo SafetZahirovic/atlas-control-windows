@@ -10,6 +10,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         if (args is ["--check", var file, ..]) return Check.Run(file);
+        // The test report without opening anything
+        if (args is ["--report", var to]) { File.WriteAllText(to, Log.Report(new WindowsMachine())); return 0; }
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         using var one = new Mutex(true, LauncherCall.RunningName, out var first);
         if (!first) return 0;

@@ -1,0 +1,170 @@
+using AtlasControl;
+using AtlasControl.Core;
+using AtlasControl.Windows;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+public class PanelTests
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(PanelTests));
+
+    private static Task Run(Func<PanelView, Window, Task> test) => Session.Dispatch(async () =>
+    {
+        var view = new PanelView(new ExampleMachine());
+        var window = new Window { Width = 1280, Height = 800, Content = view, Background = Brush.Parse("#2F6F73") };
+        window.Show();
+        view.SlideIn();
+        await Settle(400);
+        await test(view, window);
+        window.Close();
+        return true;
+    }, CancellationToken.None);
+
+    private static async Task Settle(int ms = 80)
+    {
+        for (var end = Environment.TickCount64 + ms; Environment.TickCount64 < end;)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(15);
+        }
+    }
+
+    private static void Picture(Window w, string name)
+    {
+        if (Environment.GetEnvironmentVariable("PICTURES") is not { Length: > 0 } folder) return;
+        w.CaptureRenderedFrame()!.Save(Path.Combine(folder, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+
+    private static string AllText(Visual v) => string.Join("\n", v.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+
+    [Fact]
+    public Task Every_tab_opens_with_the_bumpers() => Run(async (view, window) =>
+    {
+        foreach (var tab in PanelView.Tabs)
+        {
+            Assert.Equal(tab, view.Tab);
+            Picture(window, tab);
+            view.Press(Pad.RB);
+            await Settle();
+        }
+        Assert.Equal("Power", view.Tab);
+        view.Press(Pad.LB);
+        Assert.Equal("Windows", view.Tab);
+    });
+
+    [Fact]
+    public Task Services_open_with_a_controller_and_B_goes_back() => Run(async (view, window) =>
+    {
+        view.Show("Windows");
+        await Settle();
+        for (var i = 0; i < 4; i++) { view.Press(Pad.Down); await Settle(30); }
+        view.Press(Pad.A);
+        await Settle(500);
+        Assert.True(view.HasPage);
+        Assert.Contains("Print Spooler", AllText(view));
+        Assert.Contains("You lose: Printing", AllText(view));
+        Picture(window, "Services");
+        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(30); }
+        Picture(window, "Services-down");
+        view.Press(Pad.B);
+        await Settle();
+        Assert.False(view.HasPage);
+        Assert.Equal("Windows", view.Tab);
+        var closed = false;
+        view.CloseAsked += () => closed = true;
+        view.Press(Pad.B);
+        Assert.True(closed);
+    });
+
+    [Fact]
+    public Task The_frame_shows_where_the_controller_is() => Run(async (view, window) =>
+    {
+        foreach (var tab in new[] { "Windows", "Controls" })
+        {
+            view.Show(tab);
+            await Settle(600);
+            Picture(window, "Frame-" + tab);
+            var item = Assert.Single(view.GetVisualDescendants().OfType<Control>(), c => c.IsFocused);
+            var frame = view.Frame!.Value;
+            Assert.Equal(item.Bounds.Width + 6, frame.Width, 1.0);
+            Assert.Equal(item.Bounds.Height + 6, frame.Height, 1.0);
+        }
+        window.MouseDown(new Point(1000, 740), Avalonia.Input.MouseButton.Left);
+        Assert.Null(view.Frame);
+        view.Press(Pad.Down);
+        Assert.NotNull(view.Frame);
+    });
+
+    [Fact]
+    public Task Desktop_mode_and_keyboard_can_be_reached() => Run(async (view, window) =>
+    {
+        bool? desktop = null;
+        var keyboard = false;
+        view.DesktopModeAsked += on => desktop = on;
+        view.KeyboardAsked += () => keyboard = true;
+        view.Show("Controls");
+        await Settle();
+        view.Press(Pad.A);
+        Assert.True(desktop);
+        view.Press(Pad.Down);
+        await Settle();
+        view.Press(Pad.A);
+        Assert.True(keyboard);
+    });
+
+    [Fact]
+    public Task App_settings_open_with_Y() => Run(async (view, window) =>
+    {
+        view.Show("Lights");
+        view.Press(Pad.Y);
+        await Settle();
+        Assert.Contains("Save what happened", AllText(view));
+        Picture(window, "Settings");
+        var exit = false;
+        view.ExitAsked += () => exit = true;
+        view.Press(Pad.Down);
+        await Settle();
+        view.Press(Pad.A);
+        Assert.True(exit);
+        view.Press(Pad.B);
+        Assert.Equal("Lights", view.Tab);
+    });
+
+    [Fact]
+    public Task A_click_on_the_dark_part_closes() => Run(async (view, window) =>
+    {
+        var closed = false;
+        view.CloseAsked += () => closed = true;
+        window.MouseDown(new Point(1000, 760), Avalonia.Input.MouseButton.Left);
+        window.MouseUp(new Point(1000, 760), Avalonia.Input.MouseButton.Left);
+        Assert.False(closed);
+        window.MouseDown(new Point(200, 400), Avalonia.Input.MouseButton.Left);
+        Assert.True(closed);
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Real_reports_become_shortcuts()
+    {
+        var b = new ButtonListener();
+        var opened = new List<string>();
+        var found = new List<Shortcut>();
+        b.OpenPanel += opened.Add;
+        b.Shortcut += found.Add;
+        b.OnReport(Convert.FromHexString("3781FF"));
+        b.OnReport(Convert.FromHexString("370000"));
+        b.OnReport(Convert.FromHexString("9A0200000000000000000000000000"));
+        b.OnReport(Convert.FromHexString("9A0600000000000000000000000000"));
+        Assert.Equal(Pad.M1 | Pad.M2, b.Held);
+        b.OnReport(Convert.FromHexString("9A0000000000000000000000000000"));
+        Assert.Single(opened);
+        Assert.Equal([Shortcut.DesktopMode], found);
+        Assert.Equal(Pad.None, b.Held);
+    }
+}

@@ -1,0 +1,401 @@
+[
+ {
+  "id": "Spooler",
+  "name": "Print Spooler",
+  "risk": "low",
+  "impact": "Small",
+  "note": "Printing"
+ },
+ {
+  "id": "DiagTrack",
+  "name": "Connected User Experiences and Telemetry",
+  "risk": "low",
+  "impact": "Small",
+  "note": "Some diagnostics sent to Microsoft"
+ },
+ {
+  "id": "MapsBroker",
+  "name": "Downloaded Maps Manager",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Offline maps"
+ },
+ {
+  "id": "Fax",
+  "name": "Fax",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Fax"
+ },
+ {
+  "id": "RetailDemo",
+  "name": "Retail Demo Service",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Shop demo mode"
+ },
+ {
+  "id": "WMPNetworkSvc",
+  "name": "Windows Media Player Network Sharing Service",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Sharing Media Player music and video"
+ },
+ {
+  "id": "RpcLocator",
+  "name": "Remote Procedure Call Locator",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Nothing in modern Windows"
+ },
+ {
+  "id": "SCardSvr",
+  "name": "Smart Card",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Smart cards"
+ },
+ {
+  "id": "WalletService",
+  "name": "WalletService",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Wallet apps"
+ },
+ {
+  "id": "workfolderssvc",
+  "name": "Work Folders",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Company Work Folders"
+ },
+ {
+  "id": "MSiSCSI",
+  "name": "Microsoft iSCSI Initiator Service",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "iSCSI network disks"
+ },
+ {
+  "id": "SNMPTRAP",
+  "name": "SNMP Trap",
+  "risk": "low",
+  "impact": "Almost none",
+  "note": "Network monitoring messages"
+ },
+ {
+  "id": "WSearch",
+  "name": "Windows Search",
+  "risk": "medium",
+  "impact": "Medium while indexing, otherwise small",
+  "note": "Fast search in files and the Start menu"
+ },
+ {
+  "id": "PhoneSvc",
+  "name": "Phone Service",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Phone features"
+ },
+ {
+  "id": "lfsvc",
+  "name": "Geolocation Service",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Location in apps, Find my device, automatic time zone"
+ },
+ {
+  "id": "LanmanServer",
+  "name": "Server",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "Sharing files from the Atlas"
+ },
+ {
+  "id": "TrkWks",
+  "name": "Distributed Link Tracking Client",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "Repairing shortcuts to moved files"
+ },
+ {
+  "id": "PcaSvc",
+  "name": "Program Compatibility Assistant Service",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "Help with old programs"
+ },
+ {
+  "id": "BcastDVRUserService",
+  "name": "GameDVR and Broadcast User Service",
+  "risk": "medium",
+  "impact": "Small, more while recording",
+  "note": "Game Bar recording"
+ },
+ {
+  "id": "wisvc",
+  "name": "Windows Insider Service",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Windows Insider builds"
+ },
+ {
+  "id": "WpcMonSvc",
+  "name": "Parental Controls",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Parental controls"
+ },
+ {
+  "id": "icssvc",
+  "name": "Windows Mobile Hotspot Service",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Mobile hotspot"
+ },
+ {
+  "id": "RasMan",
+  "name": "Remote Access Connection Manager",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "VPN connections"
+ },
+ {
+  "id": "WbioSrvc",
+  "name": "Windows Biometric Service",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "Fingerprint and face sign-in"
+ },
+ {
+  "id": "CDPSvc",
+  "name": "Connected Devices Platform Service",
+  "risk": "medium",
+  "impact": "Small",
+  "note": "Nearby sharing and linked devices"
+ },
+ {
+  "id": "stisvc",
+  "name": "Windows Image Acquisition",
+  "risk": "medium",
+  "impact": "Almost none",
+  "note": "Scanners"
+ },
+ {
+  "id": "SysMain",
+  "name": "SysMain",
+  "risk": "high",
+  "impact": "",
+  "note": "Microsoft says not to turn it off. Loads often-used apps faster"
+ },
+ {
+  "id": "Audiosrv",
+  "name": "Windows Audio",
+  "risk": "high",
+  "impact": "",
+  "note": "Sound"
+ },
+ {
+  "id": "AudioEndpointBuilder",
+  "name": "Windows Audio Endpoint Builder",
+  "risk": "high",
+  "impact": "",
+  "note": "Sound"
+ },
+ {
+  "id": "WLANSVC",
+  "name": "WLAN Autoconfig",
+  "risk": "high",
+  "impact": "",
+  "note": "Wi-Fi"
+ },
+ {
+  "id": "bthserv",
+  "name": "Bluetooth Support Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Bluetooth headphones and controllers"
+ },
+ {
+  "id": "Wcmsvc",
+  "name": "Windows Connection Manager",
+  "risk": "high",
+  "impact": "",
+  "note": "Network connection"
+ },
+ {
+  "id": "NlaSvc",
+  "name": "Network Location Awareness",
+  "risk": "high",
+  "impact": "",
+  "note": "Network connection"
+ },
+ {
+  "id": "wuauserv",
+  "name": "Windows Update",
+  "risk": "high",
+  "impact": "",
+  "note": "Security updates"
+ },
+ {
+  "id": "BITS",
+  "name": "Background Intelligent Transfer Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Downloads for Windows Update and others"
+ },
+ {
+  "id": "XblAuthManager",
+  "name": "Xbox Live Auth Manager",
+  "risk": "high",
+  "impact": "",
+  "note": "Xbox sign-in. Microsoft marks it \"Should be disabled\", but that is for work devices"
+ },
+ {
+  "id": "XblGameSave",
+  "name": "Xbox Live Game Save",
+  "risk": "high",
+  "impact": "",
+  "note": "Xbox cloud saves"
+ },
+ {
+  "id": "XboxNetApiSvc",
+  "name": "Xbox Live Networking Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Xbox multiplayer"
+ },
+ {
+  "id": "XboxGipSvc",
+  "name": "Xbox Accessory Management Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Xbox accessories"
+ },
+ {
+  "id": "AppXSVC",
+  "name": "AppX Deployment Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Store and Game Pass apps"
+ },
+ {
+  "id": "ClipSVC",
+  "name": "Client License Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Licenses for Store games"
+ },
+ {
+  "id": "LicenseManager",
+  "name": "Windows License Manager Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Licenses for Store games"
+ },
+ {
+  "id": "InstallService",
+  "name": "Microsoft Store Install Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Installing from the Store"
+ },
+ {
+  "id": "wlidsvc",
+  "name": "Microsoft Account Sign-in Assistant",
+  "risk": "high",
+  "impact": "",
+  "note": "Microsoft account sign-in"
+ },
+ {
+  "id": "TokenBroker",
+  "name": "Web Account Manager",
+  "risk": "high",
+  "impact": "",
+  "note": "Microsoft account sign-in in apps"
+ },
+ {
+  "id": "SensorService",
+  "name": "Sensor Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Screen rotation"
+ },
+ {
+  "id": "SensrSvc",
+  "name": "Sensor Monitoring Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Light sensor"
+ },
+ {
+  "id": "TabletInputService",
+  "name": "Touch Keyboard and Handwriting Panel Service",
+  "risk": "high",
+  "impact": "",
+  "note": "Touch keyboard"
+ },
+ {
+  "id": "defragsvc",
+  "name": "Optimize drives",
+  "risk": "high",
+  "impact": "",
+  "note": "Keeps the SSD in good shape"
+ },
+ {
+  "id": "VSS",
+  "name": "Volume Shadow Copy",
+  "risk": "high",
+  "impact": "",
+  "note": "Restore points and backup"
+ },
+ {
+  "id": "camsvc",
+  "name": "Capability Access Manager Service",
+  "risk": "high",
+  "impact": "",
+  "note": "App permissions"
+ },
+ {
+  "id": "NgcSvc",
+  "name": "Microsoft Passport",
+  "risk": "high",
+  "impact": "",
+  "note": "PIN sign-in"
+ },
+ {
+  "id": "Themes",
+  "name": "Themes",
+  "risk": "high",
+  "impact": "",
+  "note": "How Windows looks"
+ },
+ {
+  "id": "GamingServices",
+  "name": "Gaming Services",
+  "risk": "high",
+  "impact": "",
+  "note": "Game Pass and some Store games"
+ },
+ {
+  "id": "GamingServicesNet",
+  "name": "Gaming Services",
+  "risk": "high",
+  "impact": "",
+  "note": "Game Pass and some Store games"
+ },
+ {
+  "id": "WinDefend",
+  "name": "Defender and the firewall",
+  "risk": "high",
+  "impact": "",
+  "note": "Security"
+ },
+ {
+  "id": "mpssvc",
+  "name": "Defender and the firewall",
+  "risk": "high",
+  "impact": "",
+  "note": "Security"
+ }
+]

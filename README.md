@@ -1,6 +1,6 @@
-# Atlas Control for Windows (concept)
+# Atlas Control for Windows (early)
 
-**This is only an idea. There is no app to download, and the pictures are mockups.**
+**There is a first test build, but it only looks and changes nothing on the hardware. The pictures are mockups, and most of what they show is not built yet.**
 
 A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is, and PredatorSense stays installed.
 
@@ -28,9 +28,14 @@ A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predato
 
 All numbers in the pictures are examples.
 
+- **[First test](TESTING.md):** what the test build does, and what to try on an Atlas 8
 - **[The plan](SPEC.md):** what is possible, what is not known yet, and how it could be built
 - **[Windows services](SERVICES.md):** which ones can be turned off, and how much it helps
 - **[Atlas Control for Linux](https://github.com/SafetZahirovic/atlas-control):** the plugin this idea comes from, which does exist
+
+## Build it
+
+With the .NET 10 SDK: `dotnet test tests`, then `dotnet run --project src/App`. On a Mac or Linux it shows the panel with made-up values. GitHub builds the Windows download after every change, under Actions → Build.
 
 ## Make the pictures again
 
@@ -38,4 +43,4 @@ Set `CHROME` to a Chrome, Edge or Chromium program, then run `mockups/source/ren
 
 ## Good to know
 
-This is an unofficial project, not affiliated with or endorsed by Acer. The concept was made with help from AI ([Claude](https://claude.com/claude-code)).
+This is an unofficial project, not affiliated with or endorsed by Acer. It uses work by others: see [the list](THIRD_PARTY_NOTICES.md). Made with help from AI ([Claude](https://claude.com/claude-code)).

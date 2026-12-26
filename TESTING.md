@@ -1,0 +1,33 @@
+# First test on the Atlas 8
+
+**This build only looks.** It doesn't touch the fans, power, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on.
+
+## Before you start
+
+1. Unpack the whole ZIP, then start `AtlasControl.exe`. The app isn't signed, so Windows may warn about it. It asks for no administrator rights.
+2. Close other handheld tools, like Winhanced or Handheld Companion. Keep PredatorSense.
+3. In PredatorSense, set the back buttons to **system hotkeys**. Without that, M1 and M2 can't be heard. Write down what they were set to, so you can put it back.
+
+## What to try
+
+| # | Do this | It should | Why we ask |
+|---|---|---|---|
+| 1 | Press the **Predator button** on the desktop | Open the panel. Again: close it | See if PredatorSense opens too |
+| 2 | **Hold** the Predator button | Open the panel | Something else may already use this key |
+| 3 | Hold **View + Menu** for one second | Open the panel | This is the way in for other controllers |
+| 4 | Move around with the D-pad, A, B, LB, RB and Y | Move the white frame | See if the Xbox bar or Steam reacts too |
+| 5 | Open the panel over a game, in **borderless** and then in **fullscreen** | Slide in over the game, and give the game back when it closes | See if the game minimises, or still reacts to the buttons |
+| 6 | Press **M1 + M2** | Say that desktop mode is on. Again: off | Our most uncertain shortcut |
+| 7 | With desktop mode on: right stick, left stick, RT, LT, A, B | Move, scroll, click, right click, Enter, Escape | See if the speed feels right |
+| 8 | Press **M1 + X**, or X in desktop mode | Open Windows' touch keyboard | See if it is the gamepad layout |
+| 9 | Do 3 and 4 with **another controller** | Work the same | |
+| 10 | Sleep and wake, then do 1, 3 and 6 again | Still work | |
+| 11 | Look at **Windows → Windows services** | Show the list, with memory | |
+
+**Controls → What the buttons send** shows right away what arrives.
+
+## When you are done
+
+1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
+2. Choose **Exit**. The app never starts by itself. To remove it, delete the folder.
+3. Set the back buttons back in PredatorSense.

@@ -1,0 +1,50 @@
+using System.Runtime.InteropServices;
+using AtlasControl.Core;
+
+namespace AtlasControl.Windows;
+
+/// <summary>Moves the pointer and presses keys for desktop mode.</summary>
+internal static class Sender
+{
+    private static readonly int Size = Marshal.SizeOf<Native.Input>();
+    private static bool _failed;
+
+    public static void Send(int x, int y, int wheel, IEnumerable<KeyChange> keys)
+    {
+        var list = new List<Native.Input>();
+        if (x != 0 || y != 0) list.Add(Mouse(1, x, y));
+        if (wheel != 0) list.Add(Mouse(0x0800, 0, 0, wheel));
+        foreach (var (key, down) in keys)
+        {
+            if (key == DesktopKey.LeftClick) list.Add(Mouse(down ? 2u : 4u));
+            else if (key == DesktopKey.RightClick) list.Add(Mouse(down ? 8u : 16u));
+            else if (key is DesktopKey.NextTab or DesktopKey.PreviousTab)
+            {
+                if (!down) continue;
+                ushort[] combo = key == DesktopKey.NextTab ? [0x11, 0x09] : [0x11, 0x10, 0x09];
+                list.AddRange(combo.Select(k => Key(k, true)).Concat(combo.Reverse().Select(k => Key(k, false))));
+            }
+            else list.Add(Key(key switch
+            {
+                DesktopKey.Enter => 0x0D, DesktopKey.Escape => 0x1B, DesktopKey.StartMenu => 0x5B,
+                DesktopKey.Left => 0x25, DesktopKey.Up => 0x26, DesktopKey.Right => 0x27, _ => 0x28
+            }, down));
+        }
+        Send(list);
+    }
+
+    /// <summary>A key that does nothing. After it, Windows lets this app come to the front.</summary>
+    public static void Nudge() => Send([Key(0xE8, true), Key(0xE8, false)]);
+
+    private static void Send(List<Native.Input> list)
+    {
+        if (list.Count == 0) return;
+        var ok = Native.SendInput((uint)list.Count, [.. list], Size) == list.Count;
+        if (!ok && !_failed) Log.Add($"Windows refused a click or key, front program {Native.ProcessName(Native.GetForegroundWindow())}");
+        _failed = !ok;
+    }
+
+    private static Native.Input Mouse(uint flags, int x = 0, int y = 0, int data = 0) => new() { U = new() { Mouse = new() { X = x, Y = y, Data = data, Flags = flags } } };
+    // Arrows and the Windows key are extended keys
+    private static Native.Input Key(ushort key, bool down) => new() { Type = 1, U = new() { Key = new() { Key = key, Flags = (down ? 0u : 2u) | (key is >= 0x25 and <= 0x28 or 0x5B ? 1u : 0u) } } };
+}

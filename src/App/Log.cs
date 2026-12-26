@@ -1,0 +1,34 @@
+namespace AtlasControl;
+
+/// <summary>What happened since the start. Only in memory, until the user saves the test report.</summary>
+public static class Log
+{
+    private const int Max = 1500;
+    private static readonly Queue<string> Lines = new();
+    public static event Action? Added;
+
+    public static void Add(string text)
+    {
+        lock (Lines)
+        {
+            Lines.Enqueue($"{DateTime.Now:HH:mm:ss.fff}  {text}");
+            while (Lines.Count > Max) Lines.Dequeue();
+        }
+        Added?.Invoke();
+    }
+
+    public static string[] Last(int count) { lock (Lines) return Lines.TakeLast(count).ToArray(); }
+
+    public static string Report(IMachine machine)
+    {
+        var i = machine.Info;
+        return string.Join(Environment.NewLine,
+        [
+            "Atlas Control test report", $"Version {typeof(Log).Assembly.GetName().Version}",
+            "Read this before you share it. It has program names, but no files, network names or accounts.", "",
+            $"Model: {i.Maker} {i.Model}", $"BIOS: {i.Bios}", $"Windows: {i.Windows}", $"Screen: {machine.Screen()}",
+            $"This app uses: {Environment.WorkingSet / 1048576} MB", "",
+            "Devices and programs", .. machine.Details(), "", "What happened", .. Last(Max)
+        ]);
+    }
+}

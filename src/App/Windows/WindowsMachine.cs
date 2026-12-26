@@ -1,0 +1,131 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using AtlasControl.Core;
+using Microsoft.Win32;
+
+namespace AtlasControl.Windows;
+
+internal sealed partial class WindowsMachine : IMachine
+{
+    private long _idle, _total;
+
+    public MachineInfo Info { get; } = ReadInfo();
+
+    private static MachineInfo ReadInfo()
+    {
+        using var bios = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+        using var win = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        string Get(RegistryKey? k, string n) => k?.GetValue(n)?.ToString()?.Trim() ?? "";
+        return new(Get(bios, "SystemManufacturer"), Get(bios, "SystemProductName"), Get(bios, "BIOSVersion"),
+            $"{Get(win, "DisplayVersion")}, build {Get(win, "CurrentBuild")}.{Get(win, "UBR")}");
+    }
+
+    public LiveValues Live()
+    {
+        var mem = new Native.Memory { Length = (uint)Marshal.SizeOf<Native.Memory>() };
+        Native.GlobalMemoryStatusEx(ref mem);
+        double? cpu = null;
+        if (Native.GetSystemTimes(out var idle, out var kernel, out var user))
+        {
+            // Kernel time has idle time in it
+            var total = kernel + user;
+            if (_total != 0 && total > _total) cpu = Math.Clamp(100.0 * (1 - (double)(idle - _idle) / (total - _total)), 0, 100);
+            (_idle, _total) = (idle, total);
+        }
+        int? percent = null;
+        double? watts = null;
+        var charging = false;
+        if (Native.CallNtPowerInformation(5, 0, 0, out var b, (uint)Marshal.SizeOf<Native.Battery>()) == 0 && b.Present != 0 && b.Max > 0)
+        {
+            percent = (int)Math.Round(100.0 * b.Remaining / b.Max);
+            charging = b.Charging != 0;
+            if (b.Rate is not (0 or int.MinValue)) watts = Math.Abs(b.Rate / 1000.0);
+        }
+        const double gb = 1024.0 * 1024 * 1024;
+        return new(percent, watts, charging, cpu, (mem.Total - mem.Free) / gb, mem.Total / gb);
+    }
+
+    public ScreenInfo? Screen()
+    {
+        var mode = new Native.DevMode { Size = (ushort)Marshal.SizeOf<Native.DevMode>() };
+        return Native.EnumDisplaySettingsW(null, -1, ref mode) ? new((int)mode.Width, (int)mode.Height, (int)mode.Hz, (int)(Native.GetDpiForSystem() * 100 / 96)) : null;
+    }
+
+    public List<ServiceRow> Services()
+    {
+        // 4 is only looking at the list
+        var scm = Native.OpenSCManagerW(null, null, 4);
+        if (scm == 0) throw new Win32Exception();
+        var buffer = nint.Zero;
+        try
+        {
+            uint resume = 0;
+            Native.EnumServicesStatusExW(scm, 0, 0x30 | 0xC0, 3, 0, 0, out var needed, out _, ref resume, null);
+            // Some room for services that start in between
+            var size = needed + 16384;
+            buffer = Marshal.AllocHGlobal((int)size);
+            resume = 0;
+            if (!Native.EnumServicesStatusExW(scm, 0, 0x30 | 0xC0, 3, buffer, size, out _, out var count, ref resume, null)) throw new Win32Exception();
+            var one = Marshal.SizeOf<Native.ServiceStatus>();
+            var found = Enumerable.Range(0, (int)count).Select(i => Marshal.PtrToStructure<Native.ServiceStatus>(buffer + i * one))
+                // Templates of per-user services are never running themselves
+                .Where(s => (s.Type & 0xC0) != 0x40)
+                .Select(s => new RunningService(Marshal.PtrToStringUni(s.Name)!, Marshal.PtrToStringUni(s.Display)!, s.ProcessId, s.State == 4))
+                .ToList();
+            var memory = found.Where(s => s.ProcessId != 0).Select(s => s.ProcessId).Distinct().ToDictionary(p => p, MemoryMB);
+            return Core.Services.Rows(found, pid => memory.GetValueOrDefault(pid));
+        }
+        finally { Marshal.FreeHGlobal(buffer); Native.CloseServiceHandle(scm); }
+    }
+
+    private static double? MemoryMB(uint pid)
+    {
+        var h = Native.OpenProcess(0x1000, false, pid);
+        if (h == 0) return null;
+        try
+        {
+            var size = (uint)Marshal.SizeOf<Native.ProcessMemory>();
+            return Native.GetProcessMemoryInfo(h, out var m, size) ? Math.Round(m.Private / 1048576.0, 1) : null;
+        }
+        finally { Native.CloseHandle(h); }
+    }
+
+    public string ToggleKeyboard() => TouchKeyboard.Toggle();
+
+    public void OpenSettings(string page) => Process.Start(new ProcessStartInfo("ms-settings:" + page) { UseShellExecute = true })?.Dispose();
+
+    public IReadOnlyList<string> Details()
+    {
+        var list = new List<string>();
+        uint n = 0;
+        var size = (uint)Marshal.SizeOf<Native.RawDeviceItem>();
+        Native.GetRawInputDeviceList(null, ref n, size);
+        var items = new Native.RawDeviceItem[n];
+        if (n > 0 && Native.GetRawInputDeviceList(items, ref n, size) != uint.MaxValue)
+            foreach (var item in items.Take((int)n))
+            {
+                uint length = 0;
+                Native.GetRawInputDeviceInfoW(item.Device, 0x20000007, null, ref length);
+                var name = new char[length];
+                Native.GetRawInputDeviceInfoW(item.Device, 0x20000007, name, ref length);
+                // Only maker, product and part. The rest can be a serial number.
+                var m = Hardware().Match(new string(name));
+                if (m.Success) list.Add($"  Device: {m.Value.ToUpperInvariant()}");
+            }
+        list = list.Distinct().Order().ToList();
+        foreach (var p in Process.GetProcesses())
+        {
+            using (p)
+                if (Known().IsMatch(p.ProcessName)) list.Add($"  Program: {p.ProcessName}");
+        }
+        return list;
+    }
+
+    [GeneratedRegex("(VID_[0-9A-F]{4}&PID_[0-9A-F]{4}|1025[0-9A-F]{4})(&MI_[0-9A-F]{2})?(&COL[0-9A-F]{2})?", RegexOptions.IgnoreCase)]
+    private static partial Regex Hardware();
+
+    [GeneratedRegex("predator|acer|AASHH|AFZ|winhanced|wsgm|handheld|^steam$|rtss|GameBar|IntelGraphicsSoftware|PresentMon", RegexOptions.IgnoreCase)]
+    private static partial Regex Known();
+}

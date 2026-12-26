@@ -1,0 +1,189 @@
+using System.Diagnostics;
+using AtlasControl.Core;
+using AtlasControl.Windows;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace AtlasControl;
+
+/// <summary>Opens and closes the panel, and connects the buttons to it.</summary>
+public sealed class Controller(IMachine machine, Action exit)
+{
+    private readonly ButtonListener _buttons = new();
+    private PadReader? _pads;
+    private PanelView? _view;
+    private Window? _window;
+    private nint _before;
+    private bool _open, _moving;
+    private long _lastToggle = -1000;
+
+    public Window? Window => _window;
+    public bool IsOpen => _open;
+
+    public void Start()
+    {
+        var i = machine.Info;
+        Log.Add($"Start: {i.Model}, BIOS {i.Bios}, Windows {i.Windows}");
+        _view = new PanelView(machine);
+        _view.CloseAsked += Close;
+        _view.ExitAsked += exit;
+        _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
+        _view.SaveAsked += Save;
+        _view.DesktopModeAsked += on => Desktop(on, false);
+        // Made once and then kept, so it opens at once.
+        _window = new Window
+        {
+            Title = "Atlas Control", WindowDecorations = WindowDecorations.None, CanResize = false, ShowInTaskbar = false, Topmost = true, ShowActivated = true,
+            Background = Brushes.Transparent, TransparencyLevelHint = [WindowTransparencyLevel.Transparent], Content = _view, WindowStartupLocation = WindowStartupLocation.Manual
+        };
+        _window.KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; _view.Back(); } };
+        _window.Closing += (_, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Close(); } };
+
+        if (!OperatingSystem.IsWindows()) return;
+        _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
+        _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
+        _buttons.Start();
+        _pads = new PadReader(_buttons);
+        _pads.OpenPanel += () => Dispatcher.UIThread.Post(() => Toggle("View + Menu"));
+        _pads.KeyboardKey += () => Dispatcher.UIThread.Post(Keyboard);
+        _pads.Panel += p => Dispatcher.UIThread.Post(() => { if (_open) _view.Press(p); });
+        _pads.Start();
+    }
+
+    private void OnShortcut(Shortcut s)
+    {
+        if (s == Shortcut.DesktopMode) Desktop(!_view!.DesktopModeOn, true);
+        else if (s == Shortcut.Keyboard) Keyboard();
+        else if (s == Shortcut.NextOverlay) Toast.Show("The overlay is not built yet", "M1 + Y works");
+    }
+
+    private void Desktop(bool on, bool say)
+    {
+        _view!.DesktopModeOn = on;
+        if (_pads is not null) _pads.DesktopOn = on;
+        Log.Add($"Desktop mode {(on ? "on" : "off")}");
+        if (say) Toast.Show($"Desktop mode is {(on ? "on" : "off")}", $"M1 + M2 turns it {(on ? "off" : "on")}");
+        if (_open) _view.Show(_view.Tab);
+    }
+
+    private void Keyboard()
+    {
+        Log.Add(machine.ToggleKeyboard());
+        if (OperatingSystem.IsWindows()) DispatcherTimer.RunOnce(() => Log.Add($"Keyboard is {(TouchKeyboard.IsOpen() ? "open" : "not open")}"), TimeSpan.FromSeconds(1));
+    }
+
+    private void Toggle(string from)
+    {
+        // Holding the Predator button can send both a press and F22.
+        if (Environment.TickCount64 - _lastToggle < 700) return;
+        _lastToggle = Environment.TickCount64;
+        if (_open) Close(); else Open(from);
+    }
+
+    public void Open(string from)
+    {
+        if (_open || _moving) return;
+        _open = true;
+        var clock = Stopwatch.StartNew();
+        var window = _window!;
+        if (OperatingSystem.IsWindows())
+        {
+            _before = Native.GetForegroundWindow();
+            Native.SHQueryUserNotificationState(out var state);
+            Native.GetWindowRect(_before, out var r);
+            // 3 is a game in exclusive fullscreen
+            Log.Add($"Open from {from}. In front: {Native.ProcessName(_before)}, {r.Right - r.Left} x {r.Bottom - r.Top}{(state == 3 ? ", exclusive fullscreen" : "")}");
+        }
+        Place(window);
+        window.Show();
+        Place(window);
+        window.Activate();
+        if (_pads is not null) _pads.PanelOpen = true;
+        _view!.SlideIn();
+        Log.Add($"Panel shown after {clock.ElapsedMilliseconds} ms");
+        if (OperatingSystem.IsWindows()) DispatcherTimer.RunOnce(CheckFocus, TimeSpan.FromMilliseconds(120));
+    }
+
+    private void Place(Window window)
+    {
+        PixelPoint? at = null;
+        if (OperatingSystem.IsWindows() && Native.GetWindowRect(_before, out var r) && r.Right > r.Left) at = new((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+        // The screen where the game is, else the main one.
+        var screen = (at is { } p ? window.Screens.ScreenFromPoint(p) : null) ?? window.Screens.Primary ?? window.Screens.All.FirstOrDefault();
+        if (screen is null) return;
+        window.Position = screen.Bounds.Position;
+        window.Width = screen.Bounds.Width / screen.Scaling;
+        window.Height = screen.Bounds.Height / screen.Scaling;
+    }
+
+    private void CheckFocus()
+    {
+        if (!_open || _window?.TryGetPlatformHandle()?.Handle is not { } me) return;
+        if (Native.GetForegroundWindow() == me) { Log.Add("Panel has the focus"); return; }
+        Sender.Nudge();
+        Native.SetForegroundWindow(me);
+        _window.Activate();
+        DispatcherTimer.RunOnce(() => Log.Add(Native.GetForegroundWindow() == me ? "Panel has the focus, on the second try" : $"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"), TimeSpan.FromMilliseconds(120));
+    }
+
+    public async void Close()
+    {
+        if (!_open || _moving) return;
+        _moving = true;
+        if (_pads is not null) _pads.PanelOpen = false;
+        await _view!.SlideOut();
+        var mine = OperatingSystem.IsWindows() && _window!.TryGetPlatformHandle()?.Handle == Native.GetForegroundWindow();
+        // Give the focus back only if the user has not gone somewhere else.
+        if (mine && _before != 0) Native.SetForegroundWindow(_before);
+        _window!.Hide();
+        _open = _moving = false;
+        if (OperatingSystem.IsWindows()) DispatcherTimer.RunOnce(() => Log.Add($"Panel closed. In front: {Native.ProcessName(Native.GetForegroundWindow())}"), TimeSpan.FromMilliseconds(150));
+    }
+
+    private void Save()
+    {
+        try
+        {
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), $"AtlasControl-test-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+            File.WriteAllText(file, Log.Report(machine));
+            _view!.LastSaved = $"Saved in Documents as {Path.GetFileName(file)}";
+        }
+        catch (Exception e) { _view!.LastSaved = $"Could not save: {e.Message}"; }
+    }
+}
+
+/// <summary>A short message at the top that never takes the focus.</summary>
+internal static class Toast
+{
+    private static Window? _window;
+    private static TextBlock? _title, _text;
+    private static int _shown;
+
+    public static void Show(string title, string text)
+    {
+        if (_window is null)
+        {
+            _title = Ui.Text("", 16, bold: true);
+            _text = Ui.Text("", 14, Ui.Dim);
+            _title.HorizontalAlignment = _text.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            _window = new Window
+            {
+                WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, Topmost = true, ShowActivated = false, Focusable = false, CanResize = false, SizeToContent = SizeToContent.WidthAndHeight,
+                Background = Brushes.Transparent, TransparencyLevelHint = [WindowTransparencyLevel.Transparent], WindowStartupLocation = WindowStartupLocation.Manual,
+                Content = new Border { Background = Ui.Back, CornerRadius = new(10), Padding = new(20, 10), Child = new StackPanel { Children = { _title, _text } } }
+            };
+            // Clicks go through it, and it never comes to the front.
+            if (OperatingSystem.IsWindows())
+                _window.Opened += (_, _) => { if (_window.TryGetPlatformHandle()?.Handle is { } h) Native.SetWindowLongPtrW(h, -20, Native.GetWindowLongPtrW(h, -20) | 0x08000000 | 0x20 | 0x80); };
+        }
+        _title!.Text = title;
+        _text!.Text = text;
+        _window.Show();
+        if (_window.Screens.Primary is { } s) _window.Position = new(s.Bounds.X + (int)(s.Bounds.Width - _window.Bounds.Width * s.Scaling) / 2, s.Bounds.Y + (int)(18 * s.Scaling));
+        var mine = ++_shown;
+        DispatcherTimer.RunOnce(() => { if (mine == _shown) _window.Hide(); }, TimeSpan.FromSeconds(2));
+    }
+}

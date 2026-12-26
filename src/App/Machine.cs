@@ -1,0 +1,39 @@
+using AtlasControl.Core;
+
+namespace AtlasControl;
+
+public sealed record LiveValues(int? BatteryPercent, double? BatteryWatts, bool Charging, double? CpuPercent, double MemoryUsedGB, double MemoryTotalGB);
+
+public sealed record ScreenInfo(int Width, int Height, int Hz, int ScalePercent);
+
+public sealed record MachineInfo(string Maker, string Model, string Bios, string Windows)
+{
+    public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Everything the panel asks of Windows. This version changes nothing on the hardware.</summary>
+public interface IMachine
+{
+    MachineInfo Info { get; }
+    LiveValues Live();
+    ScreenInfo? Screen();
+    List<ServiceRow> Services();
+    /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
+    string ToggleKeyboard();
+    void OpenSettings(string page);
+    IReadOnlyList<string> Details();
+}
+
+/// <summary>Made-up values, for tests and for looking at the panel on another computer.</summary>
+public sealed class ExampleMachine : IMachine
+{
+    public MachineInfo Info => new("Example", "Example PA08-I51", "1.00", "Example");
+    public LiveValues Live() => new(76, 24.1, false, 31, 11.4, 24);
+    public ScreenInfo Screen() => new(1920, 1200, 120, 150);
+    public string ToggleKeyboard() => "Example only";
+    public void OpenSettings(string page) { }
+    public IReadOnlyList<string> Details() => ["Example"];
+    public List<ServiceRow> Services() => Core.Services.Rows(
+        Core.Services.Notes.Values.Select((n, i) => new RunningService(n.Id, n.Name, i % 4 == 3 ? 0 : (uint)(100 + i / 2), i % 4 != 3))
+            .Append(new RunningService("SomeService", "Some other service", 900, true)).ToList(), pid => pid % 37 + 2.5);
+}

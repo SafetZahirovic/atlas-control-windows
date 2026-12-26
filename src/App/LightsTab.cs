@@ -76,7 +76,7 @@ internal static class LightsTab
 
         colours.Children.AddRange([Ui.Head("Colour"), parts, quick, Ui.CardOf(Ui.Row("Chosen colour", null, sample), colour.Row, strong.Row), eachCard]);
         bright.Children.AddRange([Ui.Head("Brightness"), Ui.CardOf(rings.Row, back.Row)]);
-        own.Children.AddRange([Ui.Head("Effect"), effects, speedCard, colours, bright]);
+        own.Children.AddRange([Ui.Head("Effect"), effects, bright, speedCard, colours]);
         var on = Ui.Switch(s.Enabled, x => { s.Enabled = x; Changed(); });
         Fill();
         return Ui.Stack(Ui.CardOf(Ui.Row("Own lights", "Off puts the rings back as they were", on)), wrong, acer, own,

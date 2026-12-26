@@ -277,6 +277,14 @@ public class PanelTests
             await Settle(500);
             Assert.Equal("Lights True Solid #00aaff #00aaff #00aaff 60 10", machine.Asked.Single());
             Picture(window, "Lights-on");
+            // Brightness is seen without scrolling, and reached with the controller.
+            foreach (var name in new[] { "Rings", "Back light" })
+            {
+                var s = view.GetVisualDescendants().OfType<Slider>().First(x => Avalonia.Automation.AutomationProperties.GetName(x) == name);
+                Assert.True(s.TranslatePoint(new(0, s.Bounds.Height), view)!.Value.Y < 750, name);
+            }
+            for (var i = 0; i < 5; i++) { view.Press(Pad.Down); await Settle(30); }
+            Assert.Equal("Rings", view.GetVisualDescendants().OfType<Slider>().Where(x => x.IsFocused).Select(Avalonia.Automation.AutomationProperties.GetName).SingleOrDefault());
             await Press("Red");
             Assert.Equal("Lights True Solid #ff0000 #ff0000 #00aaff 60 10", machine.Asked[^1]);
             await Press("Back");

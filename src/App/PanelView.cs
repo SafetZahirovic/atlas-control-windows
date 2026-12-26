@@ -38,7 +38,7 @@ public sealed class PanelView : UserControl
     public bool HasPage => _goBack is not null;
 
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
-    public event Action<bool>? DesktopModeAsked, OnlyAtlasControlAsked;
+    public event Action<bool>? DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked;
     public bool DesktopModeOn { get; set; }
 
     public PanelView(IMachine machine)
@@ -270,8 +270,7 @@ public sealed class PanelView : UserControl
         var info = _machine.Info;
         return Ui.Stack([Ui.Head("Right now"), Ui.CardOf(grid), .. info.IsAtlas8 ? PowerCards() : [],
             Ui.Head("This device"),
-            Ui.CardOf(Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows)),
-            NotYetCard("Own fan speeds", "The device decides how fast the fans turn.")]);
+            Ui.CardOf(Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows))]);
     }
 
     private PowerValues? _power;
@@ -389,6 +388,7 @@ public sealed class PanelView : UserControl
         [
             Ui.Head("Power mode"), pick, own, wrong, other,
             Ui.CardOf(Ui.Row("CPU and graphics use now", null, uses), Ui.Row("They may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat)),
+            .. FanCards(),
             Ui.Head("Battery"),
             Ui.CardOf(stop.Row)
         ];
@@ -399,6 +399,94 @@ public sealed class PanelView : UserControl
     }
 
     private int _changes;
+
+    private Control[] FanCards()
+    {
+        if (_machine.FanControl is not { } ready) return [];
+        if (!ready) return
+        [
+            Ui.Head("Fans"),
+            Ui.Note("Adds a small Windows service. It runs only while you use own speeds, and changes nothing but the speed of the two fans. At 95 °C they always run at full speed. If the app closes or stops working, the device takes over again."),
+            Ui.CardOf(Ui.Row("Own fan speeds", "Now the device decides. Windows asks for administrator rights", Ui.Button("Turn on", () => FanControlAsked?.Invoke(true))))
+        ];
+        var saved = _machine.PowerSettings;
+        var (choice, points, filling) = (saved.Fans, saved.FanPoints.ToArray(), false);
+        TextBlock now = Ui.Note(""), wrong = Ui.Note("");
+        wrong.Foreground = Ui.Warn;
+        (FanChoice Choice, string Name)[] choices = [(FanChoice.Automatic, "Automatic"), (FanChoice.Quiet, "Quiet"), (FanChoice.Cool, "Cool"), (FanChoice.Own, "Own")];
+        var pick = new UniformGrid { Rows = 1, ColumnSpacing = 6 };
+        // Moving a slider becomes one change, half a second after the last step.
+        var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        var slides = FanCurve.Temperatures.Select((t, i) => Ui.Slide($"{(i == 0 ? "Up to" : "At")} {t} °C", FanCurve.Least[i], 100, 5)).ToArray();
+        var own = Ui.CardOf(slides.Select(s => s.Row));
+        foreach (var c in choices)
+        {
+            var b = Ui.Button(c.Name, () => Choose(c.Choice));
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.HorizontalContentAlignment = HorizontalAlignment.Center;
+            b.Padding = new(2, 0);
+            pick.Children.Add(b);
+        }
+        later.Tick += (_, _) => { later.Stop(); Choose(FanChoice.Own); };
+        for (var at = 0; at < slides.Length; at++)
+        {
+            var i = at;
+            slides[i].Sub.IsVisible = false;
+            slides[i].Slider.ValueChanged += (_, e) =>
+            {
+                if (filling) return;
+                // The curve never falls: a point takes the ones after it up with it, and the ones before it down.
+                var v = (int)e.NewValue;
+                points = FanCurve.Clean([.. points.Select((p, j) => j < i ? Math.Min(p, v) : j > i ? Math.Max(p, v) : v)]);
+                later.Stop();
+                later.Start();
+                Fill();
+            };
+        }
+
+        void Choose(FanChoice wanted)
+        {
+            later.Stop();
+            choice = wanted;
+            _machine.SetFans(wanted, points);
+            Fill();
+        }
+
+        void Fill()
+        {
+            filling = true;
+            for (var i = 0; i < choices.Length; i++) pick.Children[i].Classes.Set("accent", choice == choices[i].Choice);
+            own.IsVisible = choice == FanChoice.Own;
+            for (var i = 0; i < slides.Length; i++) { slides[i].Slider.Value = points[i]; slides[i].Value.Text = $"{points[i]} %"; }
+            var s = _machine.Fans;
+            now.Text = choice == FanChoice.Automatic ? "The device decides." : s is { Holding: true } h ? $"{h.Percent} % at {h.Degrees} °C. Full speed from 95 °C." : "Starting. Until then the device decides.";
+            var why = choice == FanChoice.Automatic ? null : s?.Problem switch
+            {
+                FanProblem.OtherProgram => "Another program changed the fans, so they are left alone. Set them to automatic in PredatorSense, then choose again.",
+                FanProblem.NoTemperature => "The temperature can't be read, so the device decides.",
+                FanProblem.BothStoodStill => "The fans stood still although they should turn, so the device decides.",
+                FanProblem.LeftStandsStill => "The left fan stands still. The right one runs faster.",
+                FanProblem.RightStandsStill => "The right fan stands still. The left one runs faster.",
+                FanProblem.NotThisDevice => "Not tested with this device or BIOS.",
+                FanProblem.Failed => "The fans did not follow, so the device decides.",
+                _ => null
+            };
+            now.IsVisible = why is null || s?.Holding == true;
+            wrong.IsVisible = why is not null;
+            wrong.Text = why;
+            filling = false;
+        }
+        Fill();
+        var others = _refresh;
+        _refresh = () => { others?.Invoke(); Fill(); };
+        var old = _machine.FanControlIsOld;
+        return
+        [
+            Ui.Head("Fans"), pick, now, wrong, own,
+            .. old ? new Control[] { Ui.CardOf(Ui.Row("Update for fan control", "Windows asks for administrator rights", Ui.Button("Update", () => FanControlAsked?.Invoke(true)))) } : [],
+            Ui.CardOf(Ui.Row("Fan control", "Removes the service. The device decides again", Ui.Button("Remove", () => FanControlAsked?.Invoke(false))))
+        ];
+    }
 
     private Control ScreenTab()
     {

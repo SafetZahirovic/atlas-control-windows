@@ -33,6 +33,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
         _view.SaveAsked += Save;
         _view.OnlyAtlasControlAsked += OnlyAtlasControl;
+        _view.FanControlAsked += FanControl;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
         _window = new Window
@@ -80,6 +81,17 @@ public sealed class Controller(IMachine machine, Action exit)
         Log.Add($"Predator button opens only Atlas Control, {(on ? "on" : "off")}: {wrong ?? "done"}");
         _view!.Show(_view.Tab);
         Toast.Show(wrong is not null ? "Nothing changed" : on ? "The Predator button opens only Atlas Control" : "The Predator button opens PredatorSense too", wrong ?? "You can change this under Controls");
+    }
+
+    private async void FanControl(bool on)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        var wrong = await Task.Run(() => machine.SetFanControl(on));
+        Log.Add($"Fan control {(on ? "on" : "off")}: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is not null ? "Nothing changed" : on ? "Fan control is ready" : "Fan control is removed", wrong ?? (on ? "Choose the fans under Power" : "The device decides again"));
     }
 
     private void Keyboard()

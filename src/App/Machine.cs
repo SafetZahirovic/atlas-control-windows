@@ -11,7 +11,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
     public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -26,6 +26,15 @@ public interface IMachine
     /// <summary>These change the device. They return what went wrong, or null. Not for the window's own thread.</summary>
     string? Choose(PowerChoice choice, int steady, int brief);
     string? SetCharge(int percent);
+    /// <summary>If the service for own fan speeds is installed. Null when it can't be used here.</summary>
+    bool? FanControl { get; }
+    /// <summary>If this app came with a newer service than the installed one.</summary>
+    bool FanControlIsOld { get; }
+    /// <summary>Installs or removes the service. Returns what went wrong, or null.</summary>
+    string? SetFanControl(bool on);
+    /// <summary>What the service does now. Null when it isn't running.</summary>
+    FanStatus? Fans { get; }
+    void SetFans(FanChoice choice, int[] own);
     ScreenInfo? Screen();
     List<ServiceRow> Services();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
@@ -56,6 +65,15 @@ public sealed class ExampleMachine : IMachine
         return null;
     }
     public string? SetCharge(int percent) { _values = _values with { ChargeLimit = percent }; return null; }
+    public bool? FanControl { get; set; } = false;
+    public bool FanControlIsOld => false;
+    public string? SetFanControl(bool on) { FanControl = on; return null; }
+    public FanStatus? Fans { get; set; }
+    public void SetFans(FanChoice choice, int[] own)
+    {
+        (PowerSettings.Fans, PowerSettings.FanPoints) = (choice, own);
+        Fans = FanCurve.Points(choice, own) is { } p ? new(true, FanProblem.None, 61, (int)FanCurve.Speed(p, 61)) : null;
+    }
     public ScreenInfo Screen() => new(1920, 1200, 120, 150);
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }

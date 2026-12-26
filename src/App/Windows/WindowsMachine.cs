@@ -13,7 +13,8 @@ internal sealed partial class WindowsMachine : IMachine
     private readonly PowerController _power = new();
     private readonly ChipPower _chip = new();
     private readonly PowerKeeper _keeper;
-    private Timer? _keeping;
+    private Timer? _keeping, _blowing;
+    private readonly FanService _fans = new();
 
     public PowerSettings PowerSettings { get; } = Settings.Load();
 
@@ -28,12 +29,48 @@ internal sealed partial class WindowsMachine : IMachine
             try { _keeper.Check(DateTime.UtcNow); } catch (Exception e) { Log.Add($"Power mode: {e.Message}"); }
             _keeping?.Change(3000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
+        _fans.Recover();
+        _blowing = new Timer(_ =>
+        {
+            try { _fans.Tell(FanCurve.Points(PowerSettings.Fans, PowerSettings.FanPoints)); } catch (Exception e) { Log.Add($"Fans: {e.Message}"); }
+            _blowing?.Change(1000, Timeout.Infinite);
+        }, null, 0, Timeout.Infinite);
+    }
+
+    public bool? FanControl => NotAllowed is null ? FanService.IsInstalled : null;
+    public bool FanControlIsOld => FanService.IsOld;
+    public FanStatus? Fans => _fans.Status;
+
+    public string? SetFanControl(bool on)
+    {
+        if (NotAllowed is { } not) return not;
+        // The service must be free to go
+        var before = PowerSettings.Fans;
+        PowerSettings.Fans = FanChoice.Automatic;
+        _fans.Tell(null);
+        var wrong = FanService.Ask(on);
+        if (on || wrong is not null) PowerSettings.Fans = before;
+        Settings.Save(PowerSettings);
+        return wrong;
+    }
+
+    public void SetFans(FanChoice choice, int[] own)
+    {
+        (PowerSettings.Fans, PowerSettings.FanPoints) = (choice, FanCurve.Clean(own));
+        Settings.Save(PowerSettings);
+        _fans.Afresh();
+        Log.Add($"Fans chosen: {choice} {string.Join("/", FanCurve.Points(choice, own) ?? [])}");
     }
 
     public void ReleasePower()
     {
         _keeping?.Dispose();
         _keeping = null;
+        _blowing?.Dispose();
+        _blowing = null;
+        PowerSettings.Fans = FanChoice.Automatic;
+        _fans.Tell(null);
+        Settings.Save(PowerSettings);
         if (NotAllowed is null) _keeper.Release();
     }
 

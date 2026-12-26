@@ -30,6 +30,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           dotnet publish src/Launcher -c Release -r win-x64 -p:DebugType=none -o out/AtlasControl
           if ($LASTEXITCODE) { exit 1 }
+          dotnet publish src/Fans -c Release -r win-x64 -p:DebugType=none -o out/AtlasControl
+          if ($LASTEXITCODE) { exit 1 }
           Remove-Item out/AtlasControl/*.pdb
           mkdir out/AtlasControl/licenses | Out-Null
           $n = "$HOME/.nuget/packages"
@@ -40,6 +42,9 @@ jobs:
       - name: Try the Predator button switch
         shell: powershell
         run: .github/try-button-switch.ps1
+      - name: Try the fan service
+        shell: powershell
+        run: .github/try-fan-service.ps1
       - name: Try the real program
         shell: pwsh
         run: |

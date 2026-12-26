@@ -186,6 +186,39 @@ public class PanelTests
         }, machine);
     }
 
+    [Fact]
+    public Task Fans_can_be_chosen_after_the_service_is_there()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            bool? asked = null;
+            view.FanControlAsked += on => asked = on;
+            Button Find(string text) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Equals(b.Content, text));
+            async Task Press(string text) { Find(text).Focus(); await Settle(30); view.Press(Pad.A); await Settle(60); }
+            Assert.Contains("changes nothing but the speed of the two fans", AllText(view));
+            await Press("Turn on");
+            Picture(window, "Fans-off");
+            Assert.True(asked);
+            Assert.Empty(machine.Asked);
+
+            machine.FanControl = true;
+            view.Show("Power");
+            await Settle(200);
+            await Press("Cool");
+            Assert.Equal("Cool 35/50/75/100", machine.Asked[^1]);
+            Assert.Contains("% at 61 °C", AllText(view));
+            await Press("Own");
+            Picture(window, "Fans-own");
+            // The points after it go up too
+            view.Press(Pad.Down); await Settle(50);
+            for (var i = 0; i < 4; i++) view.Press(Pad.Right);
+            for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == 2 && Environment.TickCount64 < end;) await Settle(20);
+            Assert.Equal("Own 55/55/75/100", machine.Asked[^1]);
+            Assert.Equal(3, machine.Asked.Count);
+        }, machine);
+    }
+
     private sealed class CountingMachine : IMachine
     {
         private readonly ExampleMachine _m = new();
@@ -194,6 +227,11 @@ public class PanelTests
         public PowerSettings PowerSettings => _m.PowerSettings;
         public void KeepPower() { }
         public void ReleasePower() { }
+        public bool? FanControl { get; set; } = false;
+        public bool FanControlIsOld => false;
+        public string? SetFanControl(bool on) => null;
+        public FanStatus? Fans => _m.Fans;
+        public void SetFans(FanChoice choice, int[] own) { Asked.Add($"{choice} {string.Join("/", own)}"); _m.SetFans(choice, own); }
         public string? SetCharge(int percent) { Asked.Add($"{percent} %"); return _m.SetCharge(percent); }
         public MachineInfo Info => _m.Info;
         public LiveValues Live() => _m.Live();

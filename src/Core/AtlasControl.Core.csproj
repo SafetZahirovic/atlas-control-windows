@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><RootNamespace>AtlasControl.Core</RootNamespace></PropertyGroup>
+  <PropertyGroup><RootNamespace>AtlasControl.Core</RootNamespace><NoWarn>$(NoWarn);CA1416</NoWarn></PropertyGroup>
   <ItemGroup><EmbeddedResource Include="services.json" LogicalName="services.json" /></ItemGroup>
 </Project>

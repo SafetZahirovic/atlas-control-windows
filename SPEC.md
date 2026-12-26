@@ -80,8 +80,8 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 |---|---|---|---|
 | Power modes, 12 to 40 W | **Likely the same.** Power controller over HID (`1025:174B`). Windows measurements accept 8 to 40 W steady and up to 65 W short. Custom limits use the firmware's Manual mode | V | 1 |
 | Limits that hold | **Different.** Intel's power service lowered the limit from 40 to 35 W under load. WSGM works around this. We would first only show the real power use | V | 1: show, 2: fix |
-| Fans: automatic, quiet, balance | **Different.** The firmware's own fan setting follows the power mode. Ours are separate | V | 1: automatic |
-| Own fan curve | **Different, and easier than on Linux:** through Windows' WMI, no driver of our own. Needs administrator rights. Must be sent again every second, and the firmware did not step in at 95 °C in their test, so our own protection must be solid | V | 2 |
+| Fans: automatic, quiet, balance | **Different.** The firmware's own fan setting follows the power mode. Ours are separate | V | Built: Automatic, Quiet, Cool |
+| Own fan curve | **Different, and easier than on Linux:** through Windows' WMI, no driver of our own. Needs administrator rights. Must be sent again every second, and the firmware did not step in at 95 °C in their test, so our own protection must be solid | V | Built, not tried yet |
 | CPU boost on, capped, off | **Different.** Windows power plan settings. The three levels need new measurements | I | 2 |
 | Battery charge limit, 60 to 95 % | **Likely the same**, same command. Writing is measured; that charging really stops there is not | V / ? | 1 |
 | Temperatures and power use | **Different.** Fan speeds and CPU temperature come from the power controller, without administrator rights or a driver. Other values may need the PawnIO driver | V | 1 |
@@ -364,7 +364,7 @@ Avalonia, no hardware access             power, fans, lights, limits, undo log
 1. **Look before writing.** Exact model, known firmware and expected device layout, or no writing at all.
 2. **Read back** after every write, and say so when a value can't be read.
 3. **Undo log:** save the original before the first change.
-4. **Fans go back to automatic** if the panel, the service or the curve stops, and before sleep. The risk is higher than on Linux: there, a small driver does this if the program dies. In Windows a second, independent guard is needed, or no curve.
+4. **Fans go back to automatic** if the panel, the service or the curve stops, and before sleep. On Linux a small driver does this if the program dies. In Windows the service does it if the app dies, and Windows starts the service again if that dies (**I** until tried on the device).
 5. **Never write the controller's ROM**, only its working memory.
 6. **Nothing inside games.** No injection, no hooks. OptiScaler is the only thing that touches game files, and only when asked.
 7. **No Acer or Predator logos.** "Unofficial" in the app and the installer.

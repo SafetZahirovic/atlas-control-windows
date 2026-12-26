@@ -26,6 +26,8 @@ public sealed class PowerSettings
     public PowerChoice Choice { get; set; }
     public int Steady { get; set; } = 15;
     public int Short { get; set; } = 15;
+    public FanChoice Fans { get; set; }
+    public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }
     public int? StockSteady { get; set; }

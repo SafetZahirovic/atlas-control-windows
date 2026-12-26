@@ -293,4 +293,187 @@ public class CoreTests
         Assert.Equal((battery, battery), PowerPlan.Watts(choice, false, 8, 8));
         Assert.Equal((charging, charging), PowerPlan.Watts(choice, true, 8, 8));
     }
+
+    [Fact]
+    public void Fan_numbers()
+    {
+        Assert.Equal(0x3C0006ul, FanCommands.Behavior(FanCommands.Manual));
+        Assert.Equal(0x140006ul, FanCommands.Behavior(FanCommands.Automatic));
+        Assert.Equal((0x3202ul, 0x3203ul), (FanCommands.Speed(0, 50), FanCommands.Speed(1, 50)));
+        // Read from a real Atlas 8
+        Assert.Equal((1, 1), FanCommands.Behaviors(BitConverter.ToUInt64([0, 0x14, 0, 0, 0, 0, 0, 0])));
+        Assert.False(FanCommands.Worked(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FanCommands.Speed(0, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FanCommands.Speed(2, 50));
+    }
+
+    [Fact]
+    public void Fan_curve_is_never_too_low()
+    {
+        Assert.Equal([20, 20, 30, 80], FanCurve.Clean([0, 0, 0, 0]));
+        Assert.Equal([60, 60, 60, 80], FanCurve.Clean([60, 10, 10, 10]));
+        Assert.Equal(FanCurve.Default, FanCurve.Clean([1, 2]));
+        foreach (var c in Enum.GetValues<FanChoice>().Skip(1))
+        {
+            var p = FanCurve.Points(c, FanCurve.Least)!;
+            Assert.Equal(p, FanCurve.Clean(p));
+            Assert.Equal(100, FanCurve.Speed(p, 95));
+            for (var t = 20; t < 110; t++) Assert.True(FanCurve.Speed(p, t + 1) >= FanCurve.Speed(p, t));
+        }
+        Assert.Equal(27.5, FanCurve.Speed([20, 35, 50, 80], 57.5));
+        // From another program: nonsense is refused, and too low is raised
+        Assert.Null(FanTalk.Read([1, 200, 0, 0, 0]));
+        Assert.Null(FanTalk.Read([7, 50, 50, 50, 90]));
+        Assert.Equal([20, 20, 30, 80], FanTalk.Read([2, 0, 0, 0, 0])!.Value.Points);
+        var s = new FanStatus(true, FanProblem.LeftStandsStill, 61, 70);
+        Assert.Equal(s, FanTalk.Status(FanTalk.Answer(s)));
+    }
+
+    private sealed class FakeFans : IFanDevice
+    {
+        public (int, int) Now = (1, 1);
+        public int? Degrees = 60;
+        public (int?, int?) Speeds = (3000, 3000);
+        public int Percent, Writes;
+        public bool Deaf;
+        public (int Left, int Right) Behaviors() => Now;
+        public void SetBoth(int behavior) { Writes++; if (Deaf) throw new IOException("deaf"); Now = (behavior, behavior); }
+        public void SetSpeed(int percent) { Writes++; Percent = percent; }
+        public int? Temperature() => Degrees;
+        public (int? Left, int? Right) Rpm() => Speeds;
+    }
+
+    private sealed class FanRun
+    {
+        public readonly FakeFans Fans = new();
+        public readonly FanHold Hold;
+        public bool Marked;
+        public double Now;
+        public int[] Points = [35, 50, 75, 100];
+        public FanRun() => Hold = new(Fans, m => Marked = m, _ => { });
+        public void Go(int seconds, bool talking = true, bool afresh = false)
+        {
+            for (var i = 0; i < seconds; i++) { Now++; if (talking) Hold.Want(Points, afresh && i == 0, Now); Hold.Step(Now); }
+        }
+    }
+
+    [Fact]
+    public void Fans_follow_the_curve_and_go_back()
+    {
+        var r = new FanRun();
+        r.Go(30);
+        Assert.Equal(((3, 3), 45, true), (r.Fans.Now, r.Fans.Percent, r.Marked));
+        r.Fans.Degrees = 80;
+        r.Go(40);
+        Assert.InRange(r.Fans.Percent, 73, 75);
+        // Too hot: full speed at once
+        r.Fans.Degrees = 96;
+        r.Go(1);
+        Assert.Equal(100, r.Fans.Percent);
+        r.Hold.Stop();
+        Assert.Equal(((1, 1), false, false), (r.Fans.Now, r.Marked, r.Hold.Holding));
+        var writes = r.Fans.Writes;
+        r.Hold.Stop();
+        r.Go(20, false);
+        Assert.Equal(writes, r.Fans.Writes);
+    }
+
+    [Fact]
+    public void Fans_go_back_when_the_app_is_silent()
+    {
+        var r = new FanRun();
+        r.Go(10);
+        r.Go(5, false);
+        Assert.Equal((3, 3), r.Fans.Now);
+        r.Go(1, false);
+        Assert.Equal((1, 1), r.Fans.Now);
+        r.Go(2);
+        Assert.Equal((3, 3), r.Fans.Now);
+    }
+
+    [Fact]
+    public void Fans_go_back_without_a_temperature()
+    {
+        var r = new FanRun();
+        r.Go(10);
+        r.Fans.Degrees = null;
+        r.Go(3);
+        Assert.Equal(((1, 1), FanProblem.NoTemperature), (r.Fans.Now, r.Hold.Status.Problem));
+        // Tries again later, and stops after three times
+        r.Go(200);
+        var writes = r.Fans.Writes;
+        r.Fans.Degrees = 60;
+        r.Go(100);
+        Assert.Equal((writes, (1, 1)), (r.Fans.Writes, r.Fans.Now));
+        r.Go(2, afresh: true);
+        Assert.Equal(((3, 3), FanProblem.None), (r.Fans.Now, r.Hold.Status.Problem));
+    }
+
+    [Fact]
+    public void Fans_leave_another_program_alone()
+    {
+        var r = new FanRun();
+        r.Fans.Now = (3, 3);
+        r.Go(100);
+        Assert.Equal((0, FanProblem.OtherProgram), (r.Fans.Writes, r.Hold.Status.Problem));
+        r = new();
+        r.Go(10);
+        r.Fans.Now = (2, 2);
+        var writes = r.Fans.Writes;
+        r.Go(50);
+        Assert.Equal((writes, (2, 2), FanProblem.OtherProgram, false), (r.Fans.Writes, r.Fans.Now, r.Hold.Status.Problem, r.Marked));
+        // Once automatic can be the device itself
+        r = new();
+        r.Go(10);
+        r.Fans.Now = (1, 1);
+        r.Go(1);
+        Assert.Equal((3, 3), r.Fans.Now);
+    }
+
+    [Fact]
+    public void Fans_that_stand_still()
+    {
+        var r = new FanRun();
+        r.Fans.Speeds = (0, 3000);
+        r.Go(30);
+        Assert.Equal((FanProblem.LeftStandsStill, (3, 3)), (r.Hold.Status.Problem, r.Fans.Now));
+        Assert.True(r.Fans.Percent >= 60);
+        r.Fans.Speeds = (3000, 3000);
+        r.Go(70);
+        Assert.Equal(FanProblem.None, r.Hold.Status.Problem);
+        r.Fans.Speeds = (0, 0);
+        r.Go(200);
+        Assert.Equal((FanProblem.BothStoodStill, (1, 1)), (r.Hold.Status.Problem, r.Fans.Now));
+    }
+
+    [Fact]
+    public void Fans_are_given_back_until_it_works()
+    {
+        var r = new FanRun();
+        r.Go(10);
+        r.Fans.Deaf = true;
+        r.Hold.Stop();
+        Assert.True(r.Hold.Holding && r.Marked);
+        r.Go(3, false);
+        Assert.True(r.Hold.Holding);
+        r.Fans.Deaf = false;
+        r.Go(1, false);
+        Assert.Equal((false, false, (1, 1)), (r.Hold.Holding, r.Marked, r.Fans.Now));
+        // Left behind by a crash
+        r.Fans.Now = (3, 3);
+        r.Hold.Recover();
+        Assert.Equal((1, 1), r.Fans.Now);
+    }
+
+    [Fact]
+    public void Fans_begin_again_after_sleep()
+    {
+        var r = new FanRun();
+        r.Go(10);
+        r.Fans.Degrees = 30;
+        r.Now += 3600;
+        r.Go(1);
+        Assert.Equal((3, 3), r.Fans.Now);
+        Assert.Equal(35, r.Fans.Percent);
+    }
 }

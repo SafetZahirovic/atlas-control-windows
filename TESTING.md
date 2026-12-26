@@ -1,6 +1,6 @@
 # First test on the Atlas 8
 
-**This build can change two things on the device, when you choose them: the power mode with its watts, and the charge limit.** Both are read back, and only on a BIOS we know (1.03 and 1.05). It doesn't touch the fans, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
+**This build can change three things on the device, when you choose them: the power mode with its watts, the charge limit, and the speed of the fans.** Both are read back, and only on a BIOS we know (1.03 and 1.05). It doesn't touch the lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
 
 ## Before you start
 
@@ -23,8 +23,11 @@
 | 9 | Do 3 and 4 with **another controller** | Work the same | |
 | 10 | Sleep and wake, then do 1, 3 and 6 again | Still work | |
 | 11 | Under **Power**, choose each mode, then **Custom** with your own watts. Play something heavy | **They may use** shows the new watts. **CPU and graphics use now** stays near them after a minute | Are the fans louder than before? The device uses the fans of its Manual mode with these |
-| 12 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
-| 13 | Look at **Windows → Windows services** | Show the list, with memory | |
+| 12 | Under **Power → Fans**, choose **Turn on**, then **Cool**, then **Automatic** | The fans get faster within 10 seconds, and go back | Does a game stutter while the fans are not on Automatic? |
+| 13 | With **Cool** on, end Atlas Control in Task Manager | The fans go back within seconds | |
+| 14 | With **Cool** on, sleep and wake | Automatic while it sleeps, **Cool** again after | |
+| 15 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
+| 16 | Look at **Windows → Windows services** | Show the list, with memory | |
 
 **Controls → What the buttons send** shows right away what arrives.
 
@@ -51,3 +54,29 @@ The modes are those of the Linux version: 12, 15, 20, 25 and 30 W (40 W while ch
 - If you choose a mode in PredatorSense, the app lets go and leaves that one.
 - **Exit Atlas Control** puts back the mode and the Manual watts from before. Ending it in Task Manager doesn't.
 - The device itself names 10 W as the lowest steady limit. 8 W was accepted by another project's test.
+
+## Fans
+
+Until you choose **Turn on**, nothing here changes. Then Windows asks for administrator rights, and the app adds:
+
+- `C:\Program Files\AtlasControl\AtlasControl.Fans.exe`, and a Windows service, **Atlas Control fans**, that starts it. It isn't a driver.
+- The service runs only while you use Quiet, Cool or your own speeds. Without that it stops after 20 seconds.
+- It uses the same functions of the firmware as PredatorSense, and only two of them: automatic or manual, and the speed.
+
+| | Up to 50 °C | 65 °C | 80 °C | 90 °C | 95 °C |
+|---|---|---|---|---|---|
+| Quiet | 25 % | 40 % | 70 % | 100 % | 100 % |
+| Cool | 55 % | 75 % | 95 % | 100 % | 100 % |
+| Own, at the start | 35 % | 50 % | 75 % | 100 % | 100 % |
+| The least you can choose | 20 % | 20 % | 30 % | 80 % | 100 % |
+
+The device decides again:
+
+- when you choose Automatic, or close the app
+- within 5 seconds when the app stops answering
+- before sleep, when the screen goes off, and when Windows shuts down
+- when the temperature can't be read, or both fans stand still
+- when another program, like PredatorSense, chooses something else
+- after a crash of the service itself: Windows starts it again, and it first gives the fans back
+
+**Remove** deletes the service and its file.

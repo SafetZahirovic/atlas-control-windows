@@ -2,8 +2,8 @@ namespace AtlasControl.Core;
 
 public enum FrameSource { Dxgi, D3D9, Kernel }
 
-/// <summary>Frames a second, the slowest ones, and the last frame times in milliseconds.</summary>
-public sealed record FrameValues(double Fps, double Low, double Milliseconds, float[] Times);
+/// <summary>Frames a second, the slowest ones, the time for one, and when the last ones were shown.</summary>
+public sealed record FrameValues(double Fps, double Low, double Milliseconds, long[] At);
 
 /// <summary>Remembers when each program showed its last frames.</summary>
 public sealed class FrameLog
@@ -50,12 +50,12 @@ public sealed class FrameLog
         if (at.Count < 2 || now - at[^1] > 2 * second) return null;
         var times = new double[at.Count - 1];
         for (var i = 1; i < at.Count; i++) times[i - 1] = (at[i] - at[i - 1]) * 1000.0 / second;
-        // Whole frames within the last second, so it doesn't jump by one
-        var first = at.FindIndex(t => at[^1] - t <= second);
+        // Whole frames within the last half second, so it doesn't jump by one
+        var first = at.FindIndex(t => at[^1] - t <= second / 2);
         if (first == at.Count - 1) first--;
         var count = at.Count - 1 - first;
         var ms = (at[^1] - at[first]) * 1000.0 / second / count;
         var slow = times.OrderDescending().Take(Math.Max(1, times.Length / 100)).Average();
-        return new(1000 / ms, 1000 / slow, ms, [.. times.TakeLast(120).Select(t => (float)t)]);
+        return new(1000 / ms, 1000 / slow, ms, [.. at.SkipWhile(t => now - t > 5 * second)]);
     }
 }

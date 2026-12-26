@@ -394,6 +394,10 @@ public class PanelTests
         Assert.Contains("Cores 44 % 38 % 29 % 21 %", views[4].Text);
         Assert.Contains("FPS 60 low 52 16.7 ms", views[4].Text);
         Assert.True(views[1].Bounds.Width < 1280 / 1.0, "the line fits on the screen of the Atlas");
+        // The line scrolls by itself, between the changes of the text
+        var drawn = views[3].Times.Drawn;
+        await Settle(500);
+        Assert.InRange(views[3].Times.Drawn - drawn, 10, 45);
         var before = views[3].Bounds.Size;
         views[3].Update(ExampleMachine.Overlay, new() { Level = 3, Size = 150 });
         views[3].Update(ExampleMachine.Overlay with { Frames = null, BatteryLeft = null }, new() { Level = 3, Size = 150 });
@@ -488,6 +492,7 @@ public class PanelTests
         public string? SetPad(Dictionary<PadField, int> v, bool keep) { Asked.Add($"{(keep ? "Keep" : "Try")} {string.Join(" ", v.Select(x => $"{x.Key}={x.Value}"))}".Trim()); return _m.SetPad(v, keep); }
         public void TestVibration() => Asked.Add("Test");
         public OverlayValues ReadOverlay(int level, bool preview) => _m.ReadOverlay(level, preview);
+        public FrameValues? ReadFrames() => _m.ReadFrames();
         public void StopOverlay() { }
         public void SetOverlay(OverlaySettings o) { Asked.Add($"Overlay {o.Level} {o.Place} {o.Size} {o.Background} {o.OnlyInGames}"); _m.SetOverlay(o); }
         public FrameRight FrameRight { get => _m.FrameRight; set => _m.FrameRight = value; }

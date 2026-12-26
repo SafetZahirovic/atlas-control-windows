@@ -662,7 +662,7 @@ public class CoreTests
         Assert.Equal(60, v.Fps, 0.01);
         Assert.Equal(60, v.Low, 0.01);
         Assert.Equal(1000 / 60.0, v.Milliseconds, 0.001);
-        Assert.Equal(120, v.Times.Length);
+        Assert.All(v.At.Zip(v.At.Skip(1)), x => Assert.Equal(second / 60.0, x.Second - x.First, 1.0));
         Assert.Equal(30, log.Of(8, 10 * second, second)!.Fps, 0.01);
         Assert.Null(log.Of(9, 5 * second, second));
         // Nothing new for two seconds, such as a paused game
@@ -681,7 +681,7 @@ public class CoreTests
         log.Add(1, FrameSource.Dxgi, t + 10 * ms);
         var v = log.Of(1, t + 20 * ms, 1000 * ms)!;
         Assert.Equal(20, v.Low, 0.01);
-        Assert.All(v.Times, x => Assert.True(x is 10 or 50));
+        Assert.All(v.At.Zip(v.At.Skip(1)), x => Assert.True((x.Second - x.First) / ms is 10 or 50));
         // Many programs over time don't fill the memory, and slow programs work too.
         for (uint i = 100; i < 1000; i++) log.Add(i, FrameSource.Dxgi, t + i);
         log.Add(1, FrameSource.Dxgi, t + 1000 * ms);

@@ -131,6 +131,7 @@ internal sealed partial class WindowsMachine : IMachine
         _overlay.AlwaysOn = !PowerSettings.Overlay.OnlyInGames;
         return _overlay.Read(level, preview);
     }
+    public FrameValues? ReadFrames() => _overlay?.Frames();
     public void StopOverlay() => _overlay?.Dispose();
 
     public void SetOverlay(OverlaySettings overlay)

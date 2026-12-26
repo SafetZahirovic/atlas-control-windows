@@ -51,6 +51,8 @@ public interface IMachine
     void TestVibration();
     /// <summary>What the overlay shows at this level. Not for the window's own thread.</summary>
     OverlayValues ReadOverlay(int level, bool preview);
+    /// <summary>Only the frames of the same game. Quick. Not for the window's own thread.</summary>
+    FrameValues? ReadFrames();
     void StopOverlay();
     void SetOverlay(OverlaySettings overlay);
     FrameRight FrameRight { get; }
@@ -127,13 +129,23 @@ public sealed class ExampleMachine : IMachine
         return null;
     }
     public void TestVibration() { }
-    public static OverlayValues Overlay { get; } = new()
+    public static OverlayValues Overlay => new()
     {
-        InGame = true, Frames = new(60, 52, 16.7, [.. Enumerable.Range(0, 120).Select(i => i % 37 == 20 ? 27f : 16.7f + (i * 7 % 5 - 2) * 0.6f)]), GpuPercent = 82, GpuWatts = 14, GpuMHz = 2050, CpuPercent = 31, CpuWatts = 6, CpuMHz = 3400,
+        InGame = true, Frames = new(60, 52, 16.7, Shown()), GpuPercent = 82, GpuWatts = 14, GpuMHz = 2050, CpuPercent = 31, CpuWatts = 6, CpuMHz = 3400,
         ChipHeat = 61, ChipWatts = 24, VideoGB = 5.1, MemoryGB = 11.4, BatteryPercent = 76, BatteryWatts = 24, BatteryLeft = new(2, 41, 0), Cores = [44, 38, 29, 21, 18, 35, 12, 9, 4, 7, 3, 2, 1, 100],
         LeftFan = 2860, RightFan = 2840, DownMB = 1.2, UpMB = 0.1, Screen = "1920 x 1200, 120 Hz"
     };
+    // 60 a second until now, with a slow one now and then
+    private static long[] Shown()
+    {
+        var at = new long[240];
+        double t = 0;
+        for (var i = 0; i < at.Length; i++) at[i] = (long)((t += i % 37 == 20 ? 0.027 : 0.0167 + (i * 7 % 5 - 2) * 0.0006) * System.Diagnostics.Stopwatch.Frequency);
+        var move = System.Diagnostics.Stopwatch.GetTimestamp() - at[^1];
+        return [.. at.Select(x => x + move)];
+    }
     public OverlayValues ReadOverlay(int level, bool preview) => Overlay;
+    public FrameValues? ReadFrames() => Overlay.Frames;
     public void StopOverlay() { }
     public void SetOverlay(OverlaySettings overlay) => PowerSettings.Overlay = overlay;
     public FrameRight FrameRight { get; set; } = FrameRight.Had;

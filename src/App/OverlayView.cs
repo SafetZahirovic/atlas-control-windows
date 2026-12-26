@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using AtlasControl.Core;
 using Avalonia;
@@ -6,8 +7,8 @@ using Avalonia.Media;
 
 namespace AtlasControl;
 
-/// <summary>Draws the overlay. It draws itself, so two pictures a second cost next to nothing.</summary>
-public sealed class OverlayView : Control
+/// <summary>Draws the overlay. The text changes a few times a second, and only the line of frame times moves all the time.</summary>
+public sealed class OverlayView : Decorator
 {
     private static readonly IBrush[] Colors = [Brush.Parse("#8CCBFF"), Brush.Parse("#FFB07A"), Brush.Parse("#D3A4FF"), Brush.Parse("#A2E57F"), Brush.Parse("#FF93A7")];
     private static readonly Typeface Normal = new(FontFamily.Default, weight: FontWeight.Medium), Bold = new(FontFamily.Default, weight: FontWeight.Bold);
@@ -17,13 +18,21 @@ public sealed class OverlayView : Control
 
     private OverlayValues _values = new();
     private OverlaySettings _settings = new() { Level = 1 };
+    private Rect _place;
+
+    internal FrameLine Times { get; } = new();
+
+    public OverlayView() { Child = Times; ClipToBounds = false; }
 
     public string Text => string.Join("\n", Rows().Select(r => string.Join(" ", new[] { r.Name }.Concat(r.Cells).Where(c => c.Length > 0))));
 
     public void Update(OverlayValues values, OverlaySettings settings)
     {
         (_values, _settings) = (values, settings);
+        Times.IsVisible = settings.Level >= 2;
+        Times.Update(values.Frames?.At ?? []);
         InvalidateMeasure();
+        InvalidateArrange();
         InvalidateVisual();
     }
 
@@ -34,8 +43,22 @@ public sealed class OverlayView : Control
     protected override Size MeasureOverride(Size _)
     {
         var s = _settings.Size / 100.0;
-        if (IsBox) return new Size(2 * Pad + Names + 3 * Column + Last, 2 * Pad + Rows().Count * Line + Graph) * s;
-        return new Size(DrawLine(null), Line + 10) * s;
+        Size size;
+        if (IsBox)
+        {
+            size = new(2 * Pad + Names + 3 * Column + Last, 2 * Pad + Rows().Count * Line + Graph);
+            _place = new(Pad, size.Height - Pad - Graph + 4, size.Width - 2 * Pad, Graph - 4);
+        }
+        else size = new(DrawLine(null), Line + 10);
+        Times.Measure(_place.Size * s);
+        return size * s;
+    }
+
+    protected override Size ArrangeOverride(Size size)
+    {
+        var s = _settings.Size / 100.0;
+        Times.Arrange(new(_place.Position * s, _place.Size * s));
+        return size;
     }
 
     public override void Render(DrawingContext d)
@@ -58,7 +81,6 @@ public sealed class OverlayView : Control
             }
             y += Line;
         }
-        DrawTimes(d, new Rect(Pad, y + 4, size.Width - 2 * Pad, Graph - 4));
     }
 
     private double DrawLine(DrawingContext? d)
@@ -81,7 +103,7 @@ public sealed class OverlayView : Control
         x -= 14;
         if (_settings.Level == 2)
         {
-            if (d is not null) DrawTimes(d, new Rect(x + 12, 6, 90, Line - 2));
+            if (d is null) _place = new(x + 12, 6, 90, Line - 2);
             x += 102;
         }
         return x + Pad;
@@ -99,20 +121,68 @@ public sealed class OverlayView : Control
         }
         d.DrawText(t, new(x, y));
     }
+}
 
-    /// <summary>Each frame's time. The middle is normal, higher is slower.</summary>
-    private void DrawTimes(DrawingContext d, Rect r)
+/// <summary>A line with each frame's time that scrolls by itself. The middle is normal, higher is slower.</summary>
+internal sealed class FrameLine : Control
+{
+    // Frames arrive a little late and in groups. Drawing them a moment later makes the line even.
+    private static readonly double Late = 0.15, Seconds = 3;
+    private static readonly Pen Pen = new(Brush.Parse("#A2E57F"), 1.4, lineJoin: PenLineJoin.Round);
+    private long[] _at = [];
+    private double _normal;
+    private bool _moving;
+    private TimeSpan _last;
+
+    public int Drawn { get; private set; }
+
+    public void Update(long[] at) { _at = at; Move(); }
+
+    private void Move()
     {
-        var times = _values.Frames?.Times ?? [];
-        if (times.Length < 2) return;
+        if (_moving || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } top) return;
+        _moving = true;
+        top.RequestAnimationFrame(t =>
+        {
+            _moving = false;
+            // 60 times a second is enough, also on a screen with 120.
+            if (t - _last > TimeSpan.FromMilliseconds(12)) { _last = t; InvalidateVisual(); }
+            // Nothing moves any more a while after the last frame, such as in a paused game.
+            if (_at.Length > 0 && Age(_at[^1]) < Seconds + 1) Move();
+        });
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); Move(); }
+
+    private static double Age(long at) => (double)(Stopwatch.GetTimestamp() - at) / Stopwatch.Frequency;
+
+    public override void Render(DrawingContext d)
+    {
+        Drawn++;
+        var at = _at;
+        if (at.Length < 3) return;
+        var times = new double[at.Length - 1];
+        for (var i = 1; i < at.Length; i++) times[i - 1] = (double)(at[i] - at[i - 1]) / Stopwatch.Frequency;
         var middle = times.Order().ElementAt(times.Length / 2);
+        // Slowly to a new normal, so the whole line doesn't jump
+        _normal = _normal is 0 || middle > _normal * 3 || middle < _normal / 3 ? middle : _normal + (middle - _normal) * 0.05;
+        using var clip = d.PushClip(new Rect(Bounds.Size));
         var g = new StreamGeometry();
         using (var c = g.Open())
+        {
+            var begun = false;
             for (var i = 0; i < times.Length; i++)
             {
-                var p = new Point(r.X + r.Width * i / (times.Length - 1), r.Bottom - r.Height * Math.Clamp(times[i] / middle / 3, 0, 1));
-                if (i == 0) c.BeginFigure(p, false); else c.LineTo(p);
+                var x = Bounds.Width * (1 - (Age(at[i + 1]) - Late) / Seconds);
+                if (x < -40) continue;
+                var p = new Point(x, 1 + (Bounds.Height - 2) * (1 - Math.Clamp(times[i] / _normal / 3, 0, 1)));
+                if (begun) c.LineTo(p); else c.BeginFigure(p, false);
+                begun = true;
+                // The rest is still to come.
+                if (x > Bounds.Width) break;
             }
-        d.DrawGeometry(null, new Pen(Colors[3], 1.4), g);
+            if (!begun) return;
+        }
+        d.DrawGeometry(null, Pen, g);
     }
 }

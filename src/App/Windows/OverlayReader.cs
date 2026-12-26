@@ -8,7 +8,7 @@ namespace AtlasControl.Windows;
 internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> screen, string traceName = FrameTrace.Usual) : IDisposable
 {
     private readonly Lock _lock = new();
-    private FrameTrace? _trace;
+    private volatile FrameTrace? _trace;
     private IntelGpu? _gpu;
     private Counters? _counters;
     private bool _noTrace, _noGpu;
@@ -17,8 +17,10 @@ internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> 
     private int _game;
     private (long Idle, long Busy)[]? _cores;
     private (long Down, long Up)? _net;
-    private PowerValues? _power;
+    private volatile PowerValues? _power;
     private int _turn;
+    private volatile int _counted;
+    private Task? _asking;
 
     /// <param name="preview">While the panel is open. Then the last game still counts.</param>
     public OverlayValues Read(int level, bool preview)
@@ -42,10 +44,8 @@ internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> 
             if (_trace is null && !_noTrace)
                 try { _trace = new(traceName); Log.Add("Overlay: counting frames"); }
                 catch (Exception e) { _noTrace = true; Log.Add($"Overlay can't count frames: {e.Message}"); }
-            _trace?.Flush();
-            // Windows hands them over on another thread.
-            if (_trace is not null) Thread.Sleep(15);
-            var v = new OverlayValues { InGame = game, Frames = _trace?.Frames.Of((uint)id, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency) };
+            _counted = id;
+            var v = new OverlayValues { InGame = game, Frames = Frames() };
             if (level < 2) return v;
 
             _counters ??= new(@"\Energy Meter(RAPL_Package0_PKG)\Power", @"\Energy Meter(RAPL_Package0_PP0)\Power", @"\GPU Adapter Memory(*)\Shared Usage", @"\GPU Adapter Memory(*)\Dedicated Usage", @"\Processor Information(_Total)\% Processor Performance", @"\Processor Information(_Total)\Processor Frequency");
@@ -76,14 +76,22 @@ internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> 
             }
             if (level < 3) return v;
 
-            // Heat and fans change slowly.
-            if (_turn++ % 4 == 0 || _power is null) _power = power();
+            // Heat and fans change slowly, and the power controller can take its time. Nothing waits for it.
+            if (_turn++ % 4 == 0 && _asking is null or { IsCompleted: true }) _asking = Task.Run(() => { try { _power = power(); } catch (Exception e) { Log.Add($"Overlay, heat and fans: {e.Message}"); } });
             v = v with { ChipHeat = _power?.CpuTemperature };
             if (level < 4) return v;
 
             var (down, up) = ReadNet(now);
             return v with { Cores = cores, LeftFan = _power?.LeftFan, RightFan = _power?.RightFan, DownMB = down, UpMB = up, Screen = screen() is { } s ? $"{s.Width} x {s.Height}, {s.Hz} Hz" : null };
         }
+    }
+
+    /// <summary>Can be called at any time, also while the rest is being read.</summary>
+    public FrameValues? Frames()
+    {
+        if (_trace is not { } t) return null;
+        t.Flush();
+        return t.Frames.Of((uint)_counted, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency);
     }
 
     /// <summary>Also without a game.</summary>

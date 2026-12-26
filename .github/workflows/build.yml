@@ -116,6 +116,24 @@ jobs:
           Get-Content limit.txt
           exit $p.ExitCode
 
+  # A real download of OptiScaler into a made-up game, and out again
+  optiscaler:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: AtlasControl-windows
+          path: out/AtlasControl
+      - name: Try OptiScaler
+        shell: pwsh
+        run: |
+          $p = Start-Process out/AtlasControl/AtlasControl.exe -ArgumentList '--optiscaler-try', "$PWD/opti.txt", "$PWD/library" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'It did not finish'; exit 1 }
+          Get-Content opti.txt
+          exit $p.ExitCode
+
   program:
     needs: build
     runs-on: windows-latest

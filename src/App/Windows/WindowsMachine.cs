@@ -568,6 +568,29 @@ internal sealed partial class WindowsMachine : IMachine
         return null;
     });
 
+    public OptiScaler Opti { get; } = new(OptiPackage.Libraries, OptiPackage.Keep, OptiPackage.Running);
+    public string? OptiStep { get; private set; }
+    private int _adding;
+
+    public string? AddOptiScaler(OptiGame game, string folder, string dll, OptiUpscaler upscaler, bool nightly)
+    {
+        if (Interlocked.Exchange(ref _adding, 1) == 1) return "It is still busy with another game";
+        try
+        {
+            OptiStep = "Starting…";
+            // Before the long download
+            if (OptiPackage.Running(game.Folder)) return "Close the game first";
+            var (package, version) = OptiPackage.Get(nightly, s => OptiStep = s);
+            OptiStep = "Adding it to the game…";
+            Opti.Add(game, folder, dll, upscaler, package, version);
+            Log.Add($"OptiScaler {version} added as {dll}.dll with {upscaler}");
+            if (nightly) OptiPackage.Tidy(version);
+            return null;
+        }
+        catch (Exception e) when (e is OptiProblem or IOException or UnauthorizedAccessException) { return e.Message; }
+        finally { OptiStep = null; Interlocked.Exchange(ref _adding, 0); }
+    }
+
     public void SetDocked(PowerChoice choice)
     {
         PowerSettings.Docked = choice;

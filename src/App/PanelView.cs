@@ -624,9 +624,16 @@ public sealed class PanelView : UserControl
 
     private Control Graphics()
     {
-        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on), page => SetPage(() => Show("Graphics"), page), PageHead, Driver);
+        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on), page => SetPage(() => Show("Graphics"), page), PageHead, Driver, ShowOptiScaler);
         _refresh = tab.Refresh;
         return tab.Page;
+    }
+
+    internal void ShowOptiScaler()
+    {
+        var page = new OptiScalerPage(_machine, PageHead("OptiScaler", "Another upscaler for games with DLSS, FSR or XeSS"));
+        SetPage(() => Show("Graphics"), page.Page);
+        _refresh = page.Refresh;
     }
 
     internal void Driver()
@@ -774,7 +781,7 @@ public sealed class PanelView : UserControl
         SetPage(ShowAppSettings, Ui.Stack(PageHead("Back to stock", "As if this app was never here"),
             Ui.CardOf(Ui.Row("Put everything back?", "Windows asks once for administrator rights. Then the app closes", Ui.Button("Put back", () => StockAsked?.Invoke()))),
             Ui.Note("Goes back: power mode, fans, CPU boost, lights, buttons, picture, VRR, hibernation, Windows services and PredatorSense."),
-            Ui.Note("Stays as it is: the battery charge limit, brightness, resolution, the settings in Intel's driver, and RTSS, which you can remove in Windows.")));
+            Ui.Note("Stays as it is: the battery charge limit, brightness, resolution, the settings in Intel's driver, RTSS, which you can remove in Windows, and OptiScaler in your games, which you can remove on its page.")));
     }
 
     public event Action? StockAsked;

@@ -722,6 +722,9 @@ public class PanelTests
         public string? SetCpuBoost(bool on) { Asked.Add($"Boost {on}"); return _m.SetCpuBoost(on); }
         public string? SetPicture(PictureLook look) { Asked.Add($"Picture {look}"); return _m.SetPicture(look); }
         public void SetDocked(PowerChoice choice) { Asked.Add($"Docked {choice}"); _m.SetDocked(choice); }
+        public OptiScaler Opti => _m.Opti;
+        public string? OptiStep { get => _m.OptiStep; set => _m.OptiStep = value; }
+        public string? AddOptiScaler(OptiGame game, string folder, string dll, OptiUpscaler u, bool nightly) { Asked.Add($"Add {game.Name} {folder} {dll} {u} {nightly}"); return _m.AddOptiScaler(game, folder, dll, u, nightly); }
         public string? BackToStock() { Asked.Add("Stock"); return null; }
         public string ToggleKeyboard() => "";
         public void OpenSettings(string page) { }
@@ -856,6 +859,45 @@ public class PanelTests
             Assert.True(Now().Level == 2 && Now().LevelFor("Example game") == 4 && Now().LevelFor("Another") == 2);
             await Press("Own level");
             Assert.True(Now().Games.Count == 0 && Named("Overlay 2").Classes.Contains("accent"));
+        }, machine);
+    }
+
+    [Fact]
+    public Task OptiScaler_can_be_added_and_removed()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(400); }
+            view.Show("Graphics"); await Settle(300);
+            await Press("OptiScaler");
+            // The first by name has XeSS itself.
+            Assert.Contains("XeSS is there already", AllText(view));
+            await Press("Game"); await Press("Game Example game");
+            Picture(window, "Opti-add");
+            await Press("Add");
+            Assert.Equal("Add Example game bin/x64 dxgi Xess False", machine.Asked[^1]);
+            await Press("Frame generation 3x");
+            await Press("Render resolution"); await Press("Render resolution Quality");
+            Picture(window, "Opti-in");
+            var game = machine.Opti.All().First(g => g.Name == "Example game");
+            Assert.Equal(new OptiSettings(-1, 1.5, false, 3, "dlssg", false), machine.Opti.Look(game).Settings);
+            Assert.True(Named("Render resolution").IsFocused);
+            view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Content is Visual v && AllText(v).StartsWith("If something")).Focus();
+            view.Press(Pad.A); await Settle(300);
+            Assert.True(Named("Show an NVIDIA card").IsFocused);
+            Picture(window, "Opti-setup");
+            await Press("Remove");
+            Assert.Null(machine.Opti.Look(game).Installed);
+            await Press("Game"); await Press("Game Online game");
+            Assert.Contains("Anti-cheat was found", AllText(view));
+            Assert.DoesNotContain("Add to this game", AllText(view));
+            Picture(window, "Opti-no");
+            machine.OptiStep = "Downloading OptiScaler, about 70 MB…"; await Settle(1300);
+            Assert.Contains("Downloading", AllText(view));
+            view.Press(Pad.B); await Settle();
+            Assert.Contains("Intel graphics", AllText(view));
         }, machine);
     }
 

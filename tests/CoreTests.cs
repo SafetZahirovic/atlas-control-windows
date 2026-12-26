@@ -354,6 +354,147 @@ public class CoreTests
         public string? SetMode(PowerMode mode) { Changes++; Mode = mode; return null; }
     }
 
+    private sealed class GameFolder : IDisposable
+    {
+        public readonly string At = Directory.CreateTempSubdirectory("atlas-opti").FullName;
+        public bool Open;
+        public readonly OptiScaler Tool;
+        public string Bin => Path.Combine(At, "steamapps/common/G/bin");
+        public OptiGame Game => Tool.All().Single();
+        public GameFolder(params string[] files)
+        {
+            Tool = new(() => [At], Path.Combine(At, "keep"), _ => Open);
+            Put("steamapps/appmanifest_1.acf", "\"name\" \"A game\"\n\"installdir\" \"G\"");
+            foreach (var f in files.Append("G.exe")) Put($"steamapps/common/G/bin/{f}", "game " + f);
+            foreach (var v in new[] { "one", "two" })
+            {
+                Put($"{v}/OptiScaler.dll", "opti " + v); Put($"{v}/libxess.dll", "xess " + v); Put($"{v}/D3D12_Optiscaler/D3D12Core.dll", "core"); Put($"{v}/setup_windows.bat", "no"); Put($"{v}/Licenses/a.txt", "no");
+                Put($"{v}/OptiScaler.ini", IniText);
+            }
+        }
+        public void Put(string path, string text) { path = Path.Combine(At, path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
+        public string Read(string name) => File.ReadAllText(Path.Combine(Bin, name));
+        public string Whole() => string.Join("\n", Directory.EnumerateFileSystemEntries(Path.Combine(At, "steamapps"), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => f + "=" + (File.Exists(f) ? File.ReadAllText(f) : "")));
+        public void Add(string package = "one", string version = "v0.9.5", string dll = "dxgi", OptiUpscaler u = OptiUpscaler.Xess) => Tool.Add(Game, "bin", dll, u, Path.Combine(At, package), version);
+        public void Dispose() => Directory.Delete(At, true);
+    }
+
+    private const string IniText = "; Dxgi=no\r\n[FrameGen]\r\nEnabled=auto\r\nFGInput=auto\r\nFGOutput=auto\r\n[XeFG]\r\nInterpolationCount=auto\r\nOther = auto ; words\r\n[OptiFG]\r\nHUDFix=auto\r\n[Upscalers]\r\nDx11Upscaler=auto\r\nDx12Upscaler=auto\r\nVulkanUpscaler=auto\r\n[FSR]\r\nUpscalerIndex=auto\r\n[Sharpness]\r\nOverrideSharpness=auto\r\nSharpness=auto\r\n[UpscaleRatio]\r\nUpscaleRatioOverrideEnabled=auto\r\nUpscaleRatioOverrideValue=auto\r\n[Menu]\r\nShowFps=auto\r\nShortcutKey=auto\r\n[Spoofing]\r\nDxgi=auto\r\n";
+
+    [Fact]
+    public void OptiScaler_goes_in_and_out_without_a_trace()
+    {
+        using var g = new GameFolder("libxess.dll", "nvngx_dlss.dll");
+        var before = g.Whole();
+        g.Add();
+        Assert.Equal(("opti one", "xess one", "game libxess.dll"), (g.Read("dxgi.dll"), g.Read("libxess.dll"), g.Read("libxess.dll.atlas-backup")));
+        Assert.False(File.Exists(Path.Combine(g.Bin, "setup_windows.bat")) || Directory.Exists(Path.Combine(g.Bin, "Licenses")));
+        var look = g.Tool.Look(g.Game);
+        Assert.Equal(["DLSS", "XeSS"], look.Upscalers);
+        Assert.Equal(new OptiSettings(-1, 0, false, 0, "upscaler", false), look.Settings);
+        g.Tool.Save(g.Game, look.Settings! with { FrameGen = 4, Sharpness = 25 });
+        Assert.Contains("InterpolationCount=3\r\nOther = auto ; words\r\n[OptiFG]\r\nHUDFix=true", g.Read("OptiScaler.ini"));
+        Assert.StartsWith("; Dxgi=no\r\n", g.Read("OptiScaler.ini"));
+        // Again, with another name: the settings stay, and the originals too.
+        g.Add(dll: "winmm");
+        Assert.True(!File.Exists(Path.Combine(g.Bin, "dxgi.dll")) && g.Tool.Look(g.Game).Settings is { FrameGen: 4, Sharpness: 25 });
+        Assert.Equal("game libxess.dll", g.Read("libxess.dll.atlas-backup"));
+        g.Tool.Remove(g.Game);
+        Assert.Equal(before, g.Whole());
+    }
+
+    [Fact]
+    public void OptiScaler_leaves_the_files_of_a_game_update()
+    {
+        using var g = new GameFolder("libxess.dll", "nvngx_dlss.dll");
+        g.Add();
+        File.WriteAllText(Path.Combine(g.Bin, "libxess.dll"), "from an update");
+        g.Tool.Remove(g.Game);
+        Assert.Equal("from an update", g.Read("libxess.dll"));
+        Assert.Equal(["G.exe", "libxess.dll", "nvngx_dlss.dll"], Directory.EnumerateFileSystemEntries(g.Bin).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("EasyAntiCheat_x64.dll", "Anti-cheat")]
+    [InlineData("AntiCheatInstaller.exe", "Anti-cheat")]
+    [InlineData("PathOfExileSteam.exe", "online game")]
+    [InlineData("OptiScaler.ini", "not from Atlas Control")]
+    [InlineData("dxgi.dll", "of its own")]
+    public void OptiScaler_stays_out_of_some_games(string file, string why)
+    {
+        using var g = new GameFolder(file);
+        var before = g.Whole();
+        Assert.Contains(why, Assert.Throws<OptiProblem>(() => g.Add()).Message);
+        Assert.Equal(before, g.Whole());
+    }
+
+    [Fact]
+    public void OptiScaler_goes_out_again_when_adding_fails()
+    {
+        using var g = new GameFolder("libxess.dll", "nvngx_dlss.dll");
+        g.Open = true;
+        Assert.Contains("Close the game", Assert.Throws<OptiProblem>(() => g.Add()).Message);
+        g.Open = false;
+        // An old copy is in the way of the last file.
+        g.Put("steamapps/common/G/bin/libxess.dll.atlas-backup", "old");
+        var before = g.Whole();
+        Assert.Contains("in the way", Assert.Throws<OptiProblem>(() => g.Add()).Message);
+        Assert.Equal(before, g.Whole());
+    }
+
+    [Fact]
+    public void OptiScaler_keeps_what_Linux_needs()
+    {
+        using var g = new GameFolder("nvngx_dlss.dll");
+        g.Add();
+        string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+        g.Put("steamapps/common/G/bin/cabinet.dll", "wine"); g.Put("steamapps/common/G/bin/atlas-live/atlas-live.asi", "live");
+        var note = System.Text.Json.Nodes.JsonNode.Parse(g.Read("atlas-optiscaler.json"))!.AsObject();
+        note["live"] = "atlas-live";
+        foreach (var (path, text) in new[] { ("cabinet.dll", "wine"), ("atlas-live/atlas-live.asi", "live") })
+            note["files"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject { ["path"] = path, ["backup"] = false, ["sha256"] = Sha(text) });
+        g.Put("steamapps/common/G/bin/atlas-optiscaler.json", note.ToJsonString());
+        g.Add();
+        Assert.Equal(("wine", "live"), (g.Read("cabinet.dll"), g.Read("atlas-live/atlas-live.asi")));
+        Assert.True(g.Tool.Look(g.Game).Installed!.Linux);
+        g.Tool.Remove(g.Game);
+        Assert.Equal(["G.exe", "nvngx_dlss.dll"], Directory.EnumerateFileSystemEntries(g.Bin).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+        // A note that points somewhere else is refused, and nothing is removed.
+        g.Add();
+        note = System.Text.Json.Nodes.JsonNode.Parse(g.Read("atlas-optiscaler.json"))!.AsObject();
+        note["files"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject { ["path"] = "../../../appmanifest_1.acf", ["backup"] = false, ["sha256"] = "" });
+        g.Put("steamapps/common/G/bin/atlas-optiscaler.json", note.ToJsonString());
+        var before = g.Whole();
+        Assert.Contains("outside", Assert.Throws<OptiProblem>(() => g.Tool.Remove(g.Game)).Message);
+        Assert.Equal(before, g.Whole());
+    }
+
+    [Fact]
+    public void OptiScaler_settings_go_along_to_another_version()
+    {
+        var old = OptiIni.Set(OptiIni.Set(IniText, "XeFG", "InterpolationCount", "2"), "XeFG", "Other", "7");
+        Assert.Equal(("2", "auto"), (OptiIni.Get(OptiIni.TakeAlong(IniText, old, false), "XeFG", "InterpolationCount"), OptiIni.Get(OptiIni.TakeAlong(IniText, old, false), "XeFG", "Other")));
+        Assert.Equal("7", OptiIni.Get(OptiIni.TakeAlong(IniText, old, true), "XeFG", "Other"));
+        var fsr = OptiIni.Upscaler(IniText, "9", true);
+        Assert.Equal((OptiIni.NightlyFsr, "9"), (OptiIni.Get(fsr, "Upscalers", "Dx12Upscaler"), OptiIni.Get(fsr, OptiIni.NightlyFsr, "UpscalerIndex")));
+        Assert.Equal("fsr31", OptiIni.Get(OptiIni.Upscaler(IniText, "9", false), "Upscalers", "Dx12Upscaler"));
+        Assert.Contains("isn't known here yet", Assert.Throws<OptiProblem>(() => OptiIni.CheckNightly(IniText, [])).Message);
+        // What was set up in its own menu isn't touched by another change.
+        var own = OptiIni.Set(OptiIni.Set(IniText, "FrameGen", "Enabled", "true"), "FrameGen", "FGOutput", "fsrfg");
+        var now = OptiIni.Settings(own, []);
+        Assert.Equal(-1, now.FrameGen);
+        Assert.Equal("fsrfg", OptiIni.Get(OptiIni.Change(own, now, now with { Fps = true }), "FrameGen", "FGOutput"));
+    }
+
+    [Fact]
+    public void Newest_nightly_is_checked()
+    {
+        string One(string tag, string name, string sha = "sha256:") => $$"""{"tag_name":"{{tag}}","assets":[{"name":"{{name}}","digest":"{{sha}}{{new string('a', 64)}}","browser_download_url":"https://github.com/optiscaler/OptiScaler-nightly/releases/download/{{tag}}/{{name}}"}]}""";
+        Assert.Equal("nightly-20261226", AtlasControl.Windows.OptiPackage.Newest($"[{One("nightly-20261225", "OptiScaler_v10.0.0-a.7z")},{One("nightly-20261226", "OptiScaler_v10.0.1-a.7z")},{One("test", "x")}]").Version);
+        Assert.Throws<OptiProblem>(() => AtlasControl.Windows.OptiPackage.Newest($"[{One("nightly-20261226", "OptiScaler_v11.0.1-a.7z")}]"));
+        Assert.Throws<OptiProblem>(() => AtlasControl.Windows.OptiPackage.Newest($"[{One("nightly-20261226", "OptiScaler_v10.0.1-a.7z", "md5:")}]"));
+    }
+
     [Fact]
     public void Power_mode_can_be_different_at_a_TV()
     {

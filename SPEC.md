@@ -384,7 +384,7 @@ Avalonia, no hardware access             power, fans, lights, limits, undo log
 3. **Undo log:** save the original before the first change.
 4. **Fans go back to automatic** if the panel, the service or the curve stops, and before sleep. On Linux a small driver does this if the program dies. In Windows the service does it if the app dies, and Windows starts the service again if that dies (**I** until tried on the device).
 5. **Never write the controller's ROM**, only its working memory.
-6. **Nothing inside games, except the FPS limit.** RTSS puts a file of its own into programs, and only while the user has a limit on. It stays out of known online games and of games where the panel finds anti-cheat. Otherwise no injection, no hooks. OptiScaler is the only thing that touches game files, and only when asked.
+6. **Nothing inside games, except the FPS limit.** RTSS puts a file of its own into programs, and only while the user has a limit on. It stays out of known online games and of games where the panel finds anti-cheat. Otherwise no injection, no hooks. OptiScaler is the only thing that touches game files, and only when asked. It uses the same note in the game as Atlas Control for Linux, because both can share a drive. The files Linux adds for Wine (`cabinet.dll`) are never added here.
 7. **No Acer or Predator logos.** "Unofficial" in the app and the installer.
 
 ## Risks

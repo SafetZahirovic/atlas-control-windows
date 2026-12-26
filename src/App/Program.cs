@@ -33,6 +33,8 @@ internal static class Program
         if (args is ["--services-back"]) return ServiceSwitch.AllBack();
         if (args is ["--hibernate", "on" or "off"]) return PowerPlans.AllowHibernate(args[1] == "on");
         if (args is ["--stock", var who, .. var parts]) return WindowsMachine.Stock(who, parts);
+        if (args is ["--optiscaler-look", var games]) return OptiPackage.LookAtAll(games);
+        if (args is ["--optiscaler-try", var opti, var library]) return OptiPackage.Try(opti, library);
         if (args is ["--windows-try", var looked]) return WindowsTry.Run(looked);
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");

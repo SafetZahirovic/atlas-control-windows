@@ -126,6 +126,12 @@ public interface IMachine
     void SetDocked(PowerChoice choice);
     /// <summary>Undoes what this app changed.</summary>
     string? BackToStock();
+    /// <summary>OptiScaler in the games from Steam. Not for the window's own thread, like the next one.</summary>
+    OptiScaler Opti { get; }
+    /// <summary>Downloads it if needed. Returns what went wrong, or null.</summary>
+    string? AddOptiScaler(OptiGame game, string folder, string dll, OptiUpscaler upscaler, bool nightly);
+    /// <summary>What is being done about that right now, null when nothing is.</summary>
+    string? OptiStep { get; }
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
     string ToggleKeyboard();
     void OpenSettings(string page);
@@ -262,6 +268,30 @@ public sealed class ExampleMachine : IMachine
     public string? SetCpuBoost(bool on) { CpuBoost = on; return null; }
     public string? SetPicture(PictureLook look) { PowerSettings.Picture = look; return null; }
     public string? BackToStock() => null;
+    private string? _example;
+    // Real files in a folder that is thrown away
+    private string Example()
+    {
+        if (_example is not null) return _example;
+        var at = Directory.CreateTempSubdirectory("atlas-example").FullName;
+        void File_(string path, string text) { path = Path.Combine(at, path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
+        foreach (var (id, name, files) in new[] { (1, "Example game", new[] { "bin/x64/Example.exe", "bin/x64/nvngx_dlss.dll", "bin/x64/nvngx_dlssg.dll" }), (2, "Another game", ["Another.exe", "libxess.dll"]), (3, "Online game", ["Online.exe", "EasyAntiCheat/a.dll"]) })
+        {
+            File_($"steamapps/appmanifest_{id}.acf", $"\"name\" \"{name}\"\n\"installdir\" \"G{id}\"");
+            foreach (var f in files) File_($"steamapps/common/G{id}/{f}", f);
+        }
+        File_("package/OptiScaler.dll", "opti");
+        File_("package/OptiScaler.ini", "[FrameGen]\nEnabled=auto\nFGInput=auto\nFGOutput=auto\n[XeFG]\nInterpolationCount=auto\n[OptiFG]\nHUDFix=auto\n[Upscalers]\nDx11Upscaler=auto\nDx12Upscaler=auto\nVulkanUpscaler=auto\n[FSR]\nUpscalerIndex=auto\n[Sharpness]\nOverrideSharpness=auto\nSharpness=auto\n[UpscaleRatio]\nUpscaleRatioOverrideEnabled=auto\nUpscaleRatioOverrideValue=auto\n[Menu]\nShowFps=auto\n[Spoofing]\nDxgi=auto\n");
+        return _example = at;
+    }
+    private OptiScaler? _opti;
+    public OptiScaler Opti => _opti ??= new(() => [Example()], Path.Combine(Example(), "keep"), _ => false);
+    public string? OptiStep { get; set; }
+    public string? AddOptiScaler(OptiGame game, string folder, string dll, OptiUpscaler upscaler, bool nightly)
+    {
+        try { Opti.Add(game, folder, dll, upscaler, Path.Combine(Example(), "package"), "v0.9.5"); return null; }
+        catch (OptiProblem e) { return e.Message; }
+    }
     public void SetDocked(PowerChoice choice) => PowerSettings.Docked = choice;
     public List<ServiceRow> Services() => Core.Services.Rows(
         Core.Services.Notes.Values.Select((n, i) => new RunningService(n.Id, n.Name, i % 4 == 3 ? 0 : (uint)(100 + i / 2), i % 4 != 3))

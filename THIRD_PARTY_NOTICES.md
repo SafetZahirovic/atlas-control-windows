@@ -11,6 +11,8 @@
 
 **Not in the download, but used when you set it up:** [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) by Alexey "Unwinder" Nicolaychuk, freeware, for the FPS limit. Atlas Control gets it from Guru3D's server.
 
+**Not in the download, but used when you add it to a game:** [OptiScaler](https://github.com/optiscaler/OptiScaler), GPL-3.0, with files by Intel, AMD and others in it. Atlas Control gets it from its page on GitHub.
+
 SkiaSharp has more work by others in it: see `licenses/SkiaSharp.txt` in the download.
 
 ## The MIT license

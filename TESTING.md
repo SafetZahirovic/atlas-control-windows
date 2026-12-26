@@ -73,6 +73,8 @@ Until you choose **Turn on**, nothing here changes. Then Windows asks for admini
 | Own, at the start | 35 % | 50 % | 75 % | 100 % | 100 % |
 | The least you can choose | 20 % | 20 % | 30 % | 80 % | 100 % |
 
+For your own curve, drag a point, or choose it with A, move it with up and down, and press A again.
+
 The device decides again:
 
 - when you choose Automatic, or close the app

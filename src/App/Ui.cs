@@ -131,7 +131,7 @@ internal static class Ui
     /// <summary>A slider with its name and value above it. Left and right on a controller move it.</summary>
     public static (Control Row, Slider Slider, TextBlock Value, TextBlock Sub) Slide(string title, int min, int max, int step)
     {
-        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, Tag = Nav, Margin = new(0, -10, 0, -4) };
+        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, Tag = Nav, Margin = new(10, -10, 10, -4) };
         Avalonia.Automation.AutomationProperties.SetName(slider, title);
         var value = Text("", color: Dim);
         var row = Row(title, "", value);

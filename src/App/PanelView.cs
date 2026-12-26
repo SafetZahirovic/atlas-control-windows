@@ -178,7 +178,8 @@ public sealed class PanelView : UserControl
         }
         var items = Items();
         var now = items.FindIndex(c => c.IsFocused);
-        if (pressed.HasFlag(Pad.A)) { if (now >= 0) Activate(items[now]); return; }
+        var point = now >= 0 ? items[now] as CurvePoint : null;
+        if (pressed.HasFlag(Pad.A)) { if (point is not null) point.Hold(!point.Held); else if (now >= 0) Activate(items[now]); return; }
         foreach (var d in new[] { Pad.Up, Pad.Down, Pad.Left, Pad.Right })
         {
             if (!pressed.HasFlag(d)) continue;
@@ -186,6 +187,14 @@ public sealed class PanelView : UserControl
             {
                 slider.Value += d == Pad.Left ? -slider.SmallChange : slider.SmallChange;
                 return;
+            }
+            if (point is not null)
+            {
+                if (point.Held) { if (d is Pad.Up or Pad.Down) point.Step(d == Pad.Up ? 5 : -5); return; }
+                if (d is Pad.Left or Pad.Right) { if (point.Next(d == Pad.Left ? -1 : 1) is { } beside) Focus(beside); return; }
+                // Up and down leave the curve.
+                items.RemoveAll(point.Beside);
+                now = items.IndexOf(point);
             }
             var next = Moves.Next(items.Select(BoxOf).ToList(), now, d);
             if (next >= 0) Focus(items[next]);
@@ -198,6 +207,7 @@ public sealed class PanelView : UserControl
     public void Back()
     {
         if (_menu.IsVisible) CloseMenu();
+        else if (Items().OfType<CurvePoint>().FirstOrDefault(p => p.Held) is { } held) held.Hold(false);
         else if (_goBack is { } back) back(); else CloseAsked?.Invoke();
     }
 
@@ -243,10 +253,11 @@ public sealed class PanelView : UserControl
         var item = _touch ? null : _page.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused && Equals(c.Tag, Ui.Nav));
         _frame.IsVisible = item is not null;
         if (item?.TranslatePoint(default, _above) is not { } at) return;
-        // A slider is taller than it looks, and its name is just above it.
-        var less = item is Slider ? (item.Bounds.Height - 24) / 2 : 0;
-        var (w, h) = (item.Bounds.Width + 6, item.Bounds.Height + 6 - 2 * less);
-        at = at.WithY(at.Y + less);
+        var (w, h) = (item.Bounds.Width + 6, item.Bounds.Height + 6);
+        // On a slider and on the fan curve, a ring around the dot
+        Control? dot = item is Slider ? item.GetVisualDescendants().OfType<Thumb>().FirstOrDefault() : item as CurvePoint;
+        if (dot?.TranslatePoint(new(dot.Bounds.Width / 2, dot.Bounds.Height / 2), _above) is { } middle) (w, h, at) = (30, 30, new(middle.X - 12, middle.Y - 12));
+        _frame.CornerRadius = new(dot is null ? 9 : 15);
         // Only when something moved, because this also runs after every layout.
         if (_frame.Width == w && _frame.Height == h && Canvas.GetLeft(_frame) == at.X - 3 && Canvas.GetTop(_frame) == at.Y - 3) return;
         (_frame.Width, _frame.Height) = (w, h);
@@ -350,9 +361,9 @@ public sealed class PanelView : UserControl
         // Moving a slider becomes one change, half a second after the last step.
         var limitsLater = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         var pick = new UniformGrid { Rows = 2, Columns = 3, ColumnSpacing = 6, RowSpacing = 6 };
-        var p1 = Ui.Slide("Steady limit", PowerPlan.Lowest, PowerPlan.Highest, 1);
-        var p2 = Ui.Slide("Short bursts", PowerPlan.Lowest, PowerPlan.HighestShort, 1);
-        p1.Sub.Text = "What it may use all the time";
+        var p1 = Ui.Slide("Steady limit (P1)", PowerPlan.Lowest, PowerPlan.Highest, 1);
+        var p2 = Ui.Slide("Short bursts (P2)", PowerPlan.Lowest, PowerPlan.HighestShort, 1);
+        p1.Sub.IsVisible = p2.Sub.IsVisible = false;
         var own = Ui.CardOf(p1.Row, p2.Row);
         // The same steps as in the Linux version. 100 is no limit.
         Drop stop = null!;
@@ -406,7 +417,6 @@ public sealed class PanelView : UserControl
             own.IsVisible = choice == PowerChoice.Custom;
             (p1.Slider.Value, p2.Slider.Value) = (steady, brief);
             (p1.Value.Text, p2.Value.Text) = ($"{steady} W", $"{brief} W");
-            p2.Sub.Text = brief == steady ? "Same as the steady limit" : "May go above the steady limit for a while";
             big[0].Text = _live?.ChipWatts is { } u ? $"{u:0.0} W" : "–";
             big[1].Text = _live?.BatteryWatts is { } w ? $"{(_live.Charging ? "+" : "")}{w:0.0} W" : "–";
             big[2].Text = p?.CpuTemperature is { } t ? $"{t} °C" : "–";
@@ -465,35 +475,33 @@ public sealed class PanelView : UserControl
             }))
         ];
         var saved = _machine.PowerSettings;
-        var (choice, points, filling) = (saved.Fans, saved.FanPoints.ToArray(), false);
+        var (choice, points) = (saved.Fans, FanCurve.Clean(saved.FanPoints));
         var wrong = Ui.Note("");
         wrong.Foreground = Ui.Warn;
-        (FanChoice Choice, string Name)[] choices = [(FanChoice.Automatic, "Automatic"), (FanChoice.Quiet, "Quiet"), (FanChoice.Cool, "Cool"), (FanChoice.Own, "Own")];
+        (FanChoice Choice, string Name)[] choices = [(FanChoice.Automatic, "Automatic"), (FanChoice.Quiet, "Quiet"), (FanChoice.Cool, "Cool"), (FanChoice.Own, "Your own curve")];
         Drop pick = null!;
         Grid row = null!;
-        // Moving a slider becomes one change, half a second after the last step.
+        // Moving a point becomes one change, half a second after the last step.
         var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        var slides = FanCurve.Temperatures.Select((t, i) => Ui.Slide($"{(i == 0 ? "Up to" : "At")} {t} °C", FanCurve.Least[i], 100, 5)).ToArray();
-        var own = Ui.CardOf(slides.Select(s => s.Row));
-        pick = new Drop("Fans", [.. choices.Select(c => ((int)c.Choice, c.Name))], 0, "", c => Choose((FanChoice)c), "At 95 °C the fans always run at full speed.");
+        const string Always = "At 95 °C the fans always run at full speed.";
+        var about = Ui.Text(Always, 13, Ui.Dim);
+        about.Margin = new(0, 6, 0, 10);
+        CurveView curve = null!;
+        StackPanel own = null!;
+        curve = new CurveView((i, v) =>
+        {
+            // The curve never falls: a point takes the ones after it up with it, and the ones before it down.
+            var to = FanCurve.Clean([.. points.Select((p, j) => j < i ? Math.Min(p, v) : j > i ? Math.Max(p, v) : v)]);
+            if (to.SequenceEqual(points)) return;
+            points = to;
+            later.Stop();
+            later.Start();
+            Fill();
+        }, text => about.Text = text ?? Always);
+        own = new StackPanel { Children = { curve, about } };
+        pick = new Drop("Fans", [.. choices.Select(c => ((int)c.Choice, c.Name))], 0, "", c => Choose((FanChoice)c), Always);
         row = Ui.Row("Fans", "", pick);
         later.Tick += (_, _) => { later.Stop(); Choose(FanChoice.Own); };
-        for (var at = 0; at < slides.Length; at++)
-        {
-            var i = at;
-            slides[i].Sub.IsVisible = false;
-            slides[i].Slider.ValueChanged += (_, e) =>
-            {
-                if (filling) return;
-                // The curve never falls: a point takes the ones after it up with it, and the ones before it down.
-                var v = (int)e.NewValue;
-                points = FanCurve.Clean([.. points.Select((p, j) => j < i ? Math.Min(p, v) : j > i ? Math.Max(p, v) : v)]);
-                later.Stop();
-                later.Start();
-                Fill();
-            };
-        }
-
         void Choose(FanChoice wanted)
         {
             later.Stop();
@@ -504,10 +512,9 @@ public sealed class PanelView : UserControl
 
         void Fill()
         {
-            filling = true;
             pick.Set((int)choice, choices.First(c => c.Choice == choice).Name);
             own.IsVisible = choice == FanChoice.Own;
-            for (var i = 0; i < slides.Length; i++) { slides[i].Slider.Value = points[i]; slides[i].Value.Text = $"{points[i]} %"; }
+            curve.Set(points);
             var s = _machine.Fans;
             Ui.SubOf(row).Text = choice == FanChoice.Automatic ? "The device decides" : s is { Holding: true } h ? $"{h.Percent} % at {h.Degrees} °C" : s?.Problem is null or FanProblem.None ? "Starting" : "The device decides";
             var why = choice == FanChoice.Automatic ? null : s?.Problem switch
@@ -523,15 +530,15 @@ public sealed class PanelView : UserControl
             };
             wrong.IsVisible = why is not null;
             wrong.Text = why;
-            filling = false;
         }
         Fill();
         var others = _refresh;
         _refresh = () => { others?.Invoke(); Fill(); };
         var old = _machine.FanControlIsOld;
+        var fans = new StackPanel { Children = { row, own } };
         return
         [
-            Ui.CardOf(old ? [row, Ui.Row("Update for fan control", "Windows asks for administrator rights", Ui.Button("Update", () => FanControlAsked?.Invoke(true)))] : [row]), wrong, own
+            Ui.CardOf(old ? [Ui.Row("Update for fan control", "Windows asks for administrator rights", Ui.Button("Update", () => FanControlAsked?.Invoke(true))), fans] : [fans]), wrong
         ];
     }
 

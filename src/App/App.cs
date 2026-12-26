@@ -20,6 +20,9 @@ public sealed class App : Application
         RequestedThemeVariant = ThemeVariant.Dark;
         Styles.Add(new FluentTheme { Palettes = { [ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#5FD0C5") } } });
         foreach (var state in new[] { "", "PointerOver", "Pressed" }) Resources["AccentButtonForeground" + state] = Ui.OnAccent;
+        // Sliders like in the mockups: a thicker line, and a dot with a ring
+        (Resources["SliderTrackThemeHeight"], Resources["SliderHorizontalThumbWidth"], Resources["SliderHorizontalThumbHeight"], Resources["SliderThumbCornerRadius"]) = (4.0, 22.0, 22.0, new CornerRadius(11));
+        foreach (var state in new[] { "", "PointerOver", "Pressed" }) Resources["SliderTrackFill" + state] = Brush.Parse("#767D89");
         AddStyles(Styles);
     }
 
@@ -33,6 +36,8 @@ public sealed class App : Application
         // Only while they aren't chosen, so the chosen one gets the accent colour.
         styles.Add(Make(x => x.OfType<Button>().Class("tile").Not(y => y.Class("accent")), new(Button.BackgroundProperty, Ui.Card), new(Button.BorderBrushProperty, Ui.Line), new(Button.BorderThicknessProperty, new Thickness(1))));
         styles.Add(Make(x => x.OfType<Button>().Class("flat").Not(y => y.Class("accent")), new Setter(Button.BackgroundProperty, Brushes.Transparent)));
+        styles.Add(Make(x => x.OfType<Slider>().Descendant().OfType<Avalonia.Controls.Primitives.Thumb>(), new Setter(Avalonia.Controls.Primitives.TemplatedControl.TemplateProperty,
+            new Avalonia.Controls.Templates.FuncControlTemplate<Avalonia.Controls.Primitives.Thumb>((_, _) => new Border { Background = Ui.Accent, BorderBrush = Brush.Parse("#454B57"), BorderThickness = new(4), CornerRadius = new(11) }))));
         // PanelView draws its own frame around the chosen item.
         styles.Add(Make(x => x.Is<Control>(), new Setter(Control.FocusAdornerProperty, null)));
     }

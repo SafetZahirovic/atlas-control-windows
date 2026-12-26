@@ -230,14 +230,40 @@ public class PanelTests
             await Choose("Cool");
             Assert.Equal("Cool 35/50/75/100", machine.Asked[^1]);
             Assert.Contains("% at 61 °C", AllText(view));
-            await Choose("Own");
+            await Choose("Your own curve");
             Picture(window, "Fans-own");
             // The points after it go up too
+            Control Point(int degrees) => view.GetVisualDescendants().OfType<CurvePoint>().First(p => Avalonia.Automation.AutomationProperties.GetName(p) == $"Fans at {degrees} °C");
             view.Press(Pad.Down); await Settle(50);
-            for (var i = 0; i < 4; i++) view.Press(Pad.Right);
+            Assert.Contains(view.GetVisualDescendants().OfType<CurvePoint>(), p => p.IsFocused);
+            for (var i = 0; i < 3; i++) view.Press(Pad.Left);
+            Assert.True(Point(50).IsFocused);
+            // Down leaves the curve as long as no point is held.
+            view.Press(Pad.Down); await Settle(50);
+            Assert.True(Named("Battery charge limit").IsFocused);
+            Point(50).Focus();
+            view.Press(Pad.A); await Settle(50);
+            Assert.Contains("50 °C: 35 %. Up and down", AllText(view));
+            for (var i = 0; i < 4; i++) view.Press(Pad.Up);
+            Assert.True(Point(50).IsFocused);
+            await Settle(50);
+            Picture(window, "Fans-hold");
+            var closed = false;
+            view.CloseAsked += () => closed = true;
+            // B lets go of the point first.
+            view.Press(Pad.B);
+            Assert.False(closed);
             for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == 2 && Environment.TickCount64 < end;) await Settle(20);
             Assert.Equal("Own 55/55/75/100", machine.Asked[^1]);
             Assert.Equal(3, machine.Asked.Count);
+            // With a finger: the one at 80 °C up to the top
+            var p80 = Point(80);
+            var from = p80.TranslatePoint(new(17, 17), window)!.Value;
+            window.MouseDown(from, Avalonia.Input.MouseButton.Left);
+            window.MouseMove(from.WithY(from.Y - 60));
+            window.MouseUp(from.WithY(from.Y - 60), Avalonia.Input.MouseButton.Left);
+            for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == 3 && Environment.TickCount64 < end;) await Settle(20);
+            Assert.Equal("Own 55/55/100/100", machine.Asked[^1]);
         }, machine);
     }
 

@@ -307,6 +307,7 @@ public class PanelTests
     [Fact]
     public Task Pad_buttons_go_back_unless_they_are_kept()
     {
+        PadPages.Second = TimeSpan.FromMilliseconds(250);
         var machine = new CountingMachine();
         return Run(async (view, window) =>
         {
@@ -333,7 +334,7 @@ public class PanelTests
             Assert.Equal([PadField.M1], machine.PowerSettings.Pad.Keys);
             // Somewhere else in the panel meanwhile
             view.Show("Lights");
-            await Settle((PadPages.TrialSeconds + 1) * 1000);
+            await Settle(PadPages.TrialSeconds * 250 + 1000);
             Assert.Equal("Try M1=9", machine.Asked[^1]);
             Assert.Equal("Lights", view.Tab);
             Assert.Contains("Own lights", AllText(view));

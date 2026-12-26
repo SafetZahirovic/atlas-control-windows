@@ -12,7 +12,8 @@ public sealed record ServiceNote(string Id, string Name, Risk Risk, string Impac
 
 public sealed record RunningService(string Id, string Name, uint ProcessId, bool Running);
 
-public sealed record ServiceRow(string Id, string Name, Risk Risk, string Impact, string Note, bool Running, double? MemoryMB, int SharedWith);
+/// <param name="On">Null when the panel has no switch for it.</param>
+public sealed record ServiceRow(string Id, string Name, Risk Risk, string Impact, string Note, bool Running, double? MemoryMB, int SharedWith, bool? On = null);
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(List<ServiceNote>))]
@@ -22,7 +23,7 @@ public static partial class Services
 {
     public static readonly IReadOnlyDictionary<string, ServiceNote> Notes = Load();
 
-    public static List<ServiceRow> Rows(IReadOnlyCollection<RunningService> found, Func<uint, double?> memoryMB)
+    public static List<ServiceRow> Rows(IReadOnlyCollection<RunningService> found, Func<uint, double?> memoryMB, Func<string, int?>? start = null, Func<string, bool>? ours = null)
     {
         var perProcess = found.Where(s => s.ProcessId != 0).GroupBy(s => s.ProcessId).ToDictionary(g => g.Key, g => g.Count());
         return found.Select(s =>
@@ -31,10 +32,16 @@ public static partial class Services
                 var running = s.Running && s.ProcessId != 0;
                 return new ServiceRow(s.Id, known?.Name ?? s.Name, known?.Risk ?? Risk.NotJudged, known?.Impact ?? "",
                     known?.Note ?? "We have not looked at this one. Leave it as it is", s.Running,
-                    running ? memoryMB(s.ProcessId) : null, running ? perProcess[s.ProcessId] - 1 : 0);
+                    running ? memoryMB(s.ProcessId) : null, running ? perProcess[s.ProcessId] - 1 : 0,
+                    CanSwitch(s.Id) && start?.Invoke(s.Id) is { } how ? how != Disabled ? true : ours?.Invoke(s.Id) == true ? false : null : null);
             })
             .OrderBy(r => r.Risk).ThenByDescending(r => r.MemoryMB ?? -1).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    public const int Disabled = 4;
+
+    /// <summary>Only what is on our list with low or medium risk is ever turned off.</summary>
+    public static bool CanSwitch(string id) => Notes.GetValueOrDefault(id)?.Risk is Risk.Low or Risk.Medium;
 
     private static Dictionary<string, ServiceNote> Load()
     {

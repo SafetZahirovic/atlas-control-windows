@@ -78,6 +78,9 @@ jobs:
       - name: Try turning Acer's software off
         shell: powershell
         run: .github/try-acer-switch.ps1
+      - name: Try turning Windows services off
+        shell: powershell
+        run: .github/try-services.ps1
 
   fans:
     needs: build

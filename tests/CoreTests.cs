@@ -231,6 +231,31 @@ public class CoreTests
     public void Important_services_are_high_risk(string id) => Assert.Equal(Risk.High, Services.Notes[id].Risk);
 
     [Fact]
+    public void Only_listed_services_with_low_or_medium_risk_get_a_switch()
+    {
+        Assert.All(Services.Notes.Values, n => Assert.Equal(n.Risk is Risk.Low or Risk.Medium, Services.CanSwitch(n.Id)));
+        Assert.False(Services.CanSwitch("NotOnTheList") || Services.CanSwitch("BcastDVRUserService_4f2a1"));
+        RunningService[] all = [new("Spooler", "x", 10, true), new("WSearch", "x", 0, false), new("MapsBroker", "x", 0, false), new("Audiosrv", "x", 20, true)];
+        var rows = Services.Rows(all, _ => 1, id => id is "WSearch" or "MapsBroker" ? 4 : 2, id => id == "WSearch").ToDictionary(r => r.Id, r => r.On);
+        // MapsBroker was turned off by someone else, so how it was before isn't known.
+        Assert.True(rows["Spooler"] == true && rows["WSearch"] == false && rows["MapsBroker"] is null && rows["Audiosrv"] is null);
+    }
+
+    [Fact]
+    public void Windows_times_devices_and_pictures()
+    {
+        Assert.Equal([0, 0, 120, 1], new uint[] { 0, int.MaxValue, 7200, 20 }.Select(WindowsRules.Minutes));
+        Assert.Equal(["Never", "30 minutes", "1 hour", "2 hours", "1 h 30 min"], new[] { 0, 30, 60, 120, 90 }.Select(WindowsRules.Time));
+        var things = WindowsRules.Merge([("AA", new("Pad", false, 80)), ("aa", new("Pad", true, null)), ("BB", new("", true, 5)), ("CC", new("Buds", false, null))]);
+        Assert.Equal([new("Pad", true, 80), new("Buds", false, null)], things);
+        Assert.True(new WindowsValues(false, false, 0, 1, true, [], null, null, 0, false).Flight && !new WindowsValues(null, null, 0, 1, true, [], null, null, 0, false).Flight);
+        Assert.NotEqual(new WindowsValues(true, true, 0, 1, true, [new("a", "A")], null, null, 0, false).Key(), new WindowsValues(true, true, 0, 1, true, [new("b", "A")], null, null, 0, false).Key());
+        var plain = PictureLooks.Ramp(PictureLook.Standard);
+        Assert.True(plain.Index().All(x => x.Item == x.Index % 256 * 257));
+        Assert.All(Enum.GetValues<PictureLook>(), l => { var r = PictureLooks.Ramp(l); for (var i = 1; i < 768; i++) if (i % 256 != 0) Assert.True(r[i] >= r[i - 1]); });
+    }
+
+    [Fact]
     public void Every_note_says_what_you_lose() =>
         Assert.All(Services.Notes.Values, n => { Assert.NotEmpty(n.Note); if (n.Risk != Risk.High) Assert.NotEmpty(n.Impact); });
 

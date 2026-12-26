@@ -67,7 +67,7 @@ internal sealed unsafe class IntelGraphics : IDisposable
     // ctl_3d_feature_t and the kind of value: 2 a number that can be off, 4 a choice, 5 a structure of its own
     private static readonly Dictionary<GraphicsField, (uint Id, uint Kind)> Features = new()
     {
-        [GraphicsField.FrameLimit] = (2, 2), [GraphicsField.LowLatency] = (16, 4), [GraphicsField.FrameSync] = (9, 4), [GraphicsField.FrameGeneration] = (17, 4), [GraphicsField.Endurance] = (1, 5)
+        [GraphicsField.FrameLimit] = (2, 2), [GraphicsField.LowLatency] = (16, 4), [GraphicsField.FrameSync] = (9, 4), [GraphicsField.FrameGeneration] = (17, 4), [GraphicsField.Endurance] = (1, 5), [GraphicsField.Edges] = (4, 4)
     };
 
     private readonly nint _device = IntelLibrary.Open();

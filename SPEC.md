@@ -187,14 +187,14 @@ The wish: a list in the panel that says how risky it is to turn a service off, a
 | Risk: low, medium, high | Our own list | I | 1 |
 | Impact: almost none, small, medium | Our estimate now. Real measurements from an Atlas later | ? | 1 |
 | What you lose | Our own list | I | 1 |
-| Turning off and on | Windows, through our service | V | 2 |
+| Turning off and on | **Built.** Windows asks for administrator rights each time | V: GitHub's Windows | 2 |
 
 Rules, because this is the part that can break Windows:
 
 1. **High risk has no switch.** That is sound, network, security, updates, Xbox, the Store, and everything from Acer and Intel. A service that isn't in our list is shown as "not judged", without a switch.
 2. **One at a time.** No "optimise everything" button.
 3. **The old start type is saved first.** "Turn all back on" and "Back to stock" use it.
-4. **Our service accepts only names from the list,** so no other program can use it to turn off Defender.
+4. **Only names from the list are accepted,** also in the part with administrator rights, so no other program can use it to turn off Defender.
 5. **No promises.** The page says that it won't give more FPS. Memory that several services share is shown as shared.
 6. A Windows update can turn services on again. The panel shows that, and doesn't fight it.
 
@@ -295,7 +295,9 @@ The wish: Bluetooth, Wi-Fi and the rest, in the panel. **The everyday ones can b
 | Pair, connect and remove Bluetooth devices | Official functions for pairing. Connecting something already paired is harder for some devices | I | 2 |
 | Volume and microphone | Official functions | I | 1 |
 | Where the sound comes from | No official function known. Other programs use a hidden one | I | 2 |
-| Flight mode | No official function known. The panel turns Wi-Fi and Bluetooth off together | I | 2 |
+| Flight mode | **Built.** No official function known, so the panel turns Wi-Fi and Bluetooth off together | I | 2 |
+| CPU boost | **Built,** on or off. Off held two busy cores at 1.8 GHz instead of 4.3. A cap like on Linux doesn't work: Windows' limit in MHz changed nothing for the fast cores, and its limit in percent also turns the boost off | V: measured on the device | 1 |
+| Filtering, MSAA, tessellation, contrast | **Not offered** by Intel's driver on this device. Only CMAA and sharpness are | V: asked the driver | – |
 | HDR | Official function | I | 2 |
 | Sleep, restart, shut down, hibernate after sleep | Official functions | I | 1 |
 | Night light, printers, language, updates, accounts, everything else | [Opens the page](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) in Windows Settings. Desktop mode then controls it | V | 1 |

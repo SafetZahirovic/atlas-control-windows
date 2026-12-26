@@ -22,13 +22,13 @@ internal static class GraphicsTry
             {
                 var before = g.Read(MadeUp, "Made up", DrawsWith.DirectX12);
                 lines.Add($"Read in {clock.ElapsedMilliseconds} ms: {Text(before.All)}, own: {(before.Own is null ? "none" : Text(before.Own))}, syncs 0x{before.Syncs:X}, sharpest {before.MostSharp}");
-                Must(before.All.Count == 6, "all six settings are there");
+                Must(before.All.Count == 7, "all seven settings are there");
                 foreach (var f in before.All.Keys)
                 {
                     int[] choices = f switch
                     {
                         GraphicsField.FrameLimit => GraphicsRules.Limits, GraphicsField.LowLatency => [0, 1, 2], GraphicsField.FrameGeneration => [0, 1, 2, 3], GraphicsField.Endurance => [0, 1, 2, 3],
-                        GraphicsField.FrameSync => [1, 4, 8, 32], _ => [.. Enumerable.Range(0, before.MostSharp + 1)]
+                        GraphicsField.FrameSync => [1, 4, 8, 32], GraphicsField.Edges => [0, 1, 2], _ => [.. Enumerable.Range(0, before.MostSharp + 1)]
                     };
                     string?[] who = f == GraphicsField.FrameGeneration ? [MadeUp] : f == GraphicsField.Sharpness ? [null] : [null, MadeUp];
                     foreach (var name in who)

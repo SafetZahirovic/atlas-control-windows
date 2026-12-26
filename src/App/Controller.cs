@@ -44,6 +44,8 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.FrameRightAsked += FrameRights;
         _view.LimiterAsked += Limiter;
         _view.DriverAsked += Driver;
+        _view.ChangeAsked += Change;
+        _view.StockAsked += Stock;
         _view.TabShown += Preview;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
@@ -114,6 +116,31 @@ public sealed class Controller(IMachine machine, Action exit)
         var wrong = await Task.Run(() => machine.InstallDriver(noPoint));
         if (_open) _view!.Driver();
         Toast.Show(wrong is null ? "The Intel driver is updated" : "The driver was not updated", wrong ?? "Restart if Windows asks for it");
+    }
+
+    private async void Change(string doing, Func<string?> change, string done)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        if (doing.Length > 0) Toast.Show(doing, "This can take a moment");
+        var wrong = await Task.Run(change);
+        if (done.Length > 0 || wrong is not null) Log.Add($"{(wrong is null ? done : "Not changed")}{(wrong is null ? "" : $": {wrong}")}");
+        _view!.Show(_view.Tab);
+        if (wrong is not null) Toast.Show("Nothing changed", wrong); else if (done.Length > 0) Toast.Show(done, "You can change this under Windows");
+    }
+
+    private async void Stock()
+    {
+        Close();
+        await Task.Delay(400);
+        var wrong = await Task.Run(machine.BackToStock);
+        Log.Add($"Back to stock: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is null ? "Everything is as before" : "Not everything went back", wrong ?? "Atlas Control closes now");
+        if (wrong is not null) return;
+        await Task.Delay(2500);
+        exit();
     }
 
     private async void FrameRights(bool on)

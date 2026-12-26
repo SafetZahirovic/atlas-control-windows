@@ -62,8 +62,8 @@ public class PanelTests
     public Task Services_open_with_a_controller_and_B_goes_back() => Run(async (view, window) =>
     {
         view.Show("Windows");
-        await Settle();
-        for (var i = 0; i < 4; i++) { view.Press(Pad.Down); await Settle(30); }
+        await Settle(400);
+        for (var i = 0; i < 12 && Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Control>().First(c => c.IsFocused)) != "Windows services"; i++) { view.Press(Pad.Down); await Settle(30); }
         view.Press(Pad.A);
         await Settle(500);
         Assert.True(view.HasPage);
@@ -189,7 +189,8 @@ public class PanelTests
             view.Press(Pad.Left); view.Press(Pad.Left); view.Press(Pad.Left);
             await Next("Custom 18/18");
             Picture(window, "Power-custom");
-            // The first one below is for the fans, and the next one for the battery.
+            // The first one below is for the fans, then the CPU boost, and the next one for the battery.
+            view.Press(Pad.Down); await Settle(50);
             view.Press(Pad.Down); await Settle(50);
             view.Press(Pad.Down); await Settle(50);
             view.Press(Pad.A); await Settle(100);
@@ -240,7 +241,7 @@ public class PanelTests
             Assert.True(Point(50).IsFocused);
             // Down leaves the curve as long as no point is held.
             view.Press(Pad.Down); await Settle(50);
-            Assert.True(Named("Battery charge limit").IsFocused);
+            Assert.StartsWith("CPU boost", Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Control>().First(c => c.IsFocused)));
             Point(50).Focus();
             view.Press(Pad.A); await Settle(50);
             Assert.Contains("50 °C: 35 %. Up and down", AllText(view));
@@ -703,11 +704,161 @@ public class PanelTests
         public string? SetBrightness(int percent) { Asked.Add($"Bright {percent}"); return _m.SetBrightness(percent); }
         public string? SetVrr(bool on) { Asked.Add($"VRR {on}"); return _m.SetVrr(on); }
         public List<ServiceRow> Services() => _m.Services();
+        public WindowsValues Windows { set => _m.Windows = value; }
+        public WindowsValues ReadWindows() => _m.ReadWindows();
+        public string? SetRadios(bool? wifi, bool? bluetooth) { Asked.Add($"Radios {wifi?.ToString() ?? "-"} {bluetooth?.ToString() ?? "-"}"); return _m.SetRadios(wifi, bluetooth); }
+        public List<BluetoothThing> BluetoothThings() => _m.BluetoothThings();
+        public string? SetVolume(int percent) { Asked.Add($"Volume {percent}"); return _m.SetVolume(percent); }
+        public string? SetMicrophone(bool on) { Asked.Add($"Mic {on}"); return _m.SetMicrophone(on); }
+        public string? SetOutput(string id) { Asked.Add($"Output {id}"); return _m.SetOutput(id); }
+        public string? SetHdr(bool on) { Asked.Add($"HDR {on}"); return _m.SetHdr(on); }
+        public string? SetHibernate(int minutes) { Asked.Add($"Hibernate {minutes}"); return _m.SetHibernate(minutes); }
+        public string? Leave(Leaving how) { Asked.Add($"{how}"); return null; }
+        public string? SetService(string? id, bool on) { Asked.Add($"Service {id ?? "all"} {on}"); return _m.SetService(id, on); }
+        public bool? CpuBoost => _m.CpuBoost;
+        public string? SetCpuBoost(bool on) { Asked.Add($"Boost {on}"); return _m.SetCpuBoost(on); }
+        public string? SetPicture(PictureLook look) { Asked.Add($"Picture {look}"); return _m.SetPicture(look); }
+        public string? BackToStock() { Asked.Add("Stock"); return null; }
         public string ToggleKeyboard() => "";
         public void OpenSettings(string page) { }
         public IReadOnlyList<string> Details() => [];
         public bool? OnlyAtlasControl => null;
         public string? SetOnlyAtlasControl(bool on) => null;
+    }
+
+    [Fact]
+    public Task Windows_settings_change_with_a_controller()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            List<string> asked = [];
+            // What the app does with it: out of the way, and then the change
+            view.ChangeAsked += (doing, change, done) => { asked.Add(done); change(); };
+            view.Show("Windows");
+            await Settle(400);
+            Picture(window, "Windows-tab");
+            // Something is connected, so Bluetooth asks. Keep has the focus.
+            await Press("Bluetooth");
+            Assert.Contains("Keep Bluetooth off?", AllText(view));
+            Assert.True(Named("Keep").IsFocused);
+            Picture(window, "Windows-keep");
+            await Press("Turn on");
+            Assert.True(!AllText(view).Contains("Keep Bluetooth off?") && Named("Bluetooth").IsFocused);
+            Assert.Equal(["Radios - False", "Radios - True"], machine.Asked);
+            machine.Asked.Clear();
+            // Nothing is connected now, so nothing is asked.
+            await Press("Flight mode");
+            Assert.DoesNotContain("Keep Bluetooth off?", AllText(view));
+            await Press("Flight mode");
+            Named("Volume").Focus(); await Settle(30);
+            view.Press(Pad.Right); await Settle(200);
+            await Press("Microphone");
+            await Press("Sound comes from"); await Press("Sound comes from Headphones (Example)");
+            await Press("HDR");
+            Assert.Equal(["Radios False False", "Radios True True", "Volume 50", "Mic False", "Output b", "HDR True"], machine.Asked);
+            machine.Asked.Clear();
+            // The first time it needs administrator rights.
+            await Press("Hibernate after sleep"); await Press("Hibernate after sleep 2 hours");
+            Assert.True(asked is ["Hibernation is on"] && machine.Asked is ["Hibernate 120"]);
+            view.Show("Windows"); await Settle(300);
+            await Press("Hibernate after sleep"); await Press("Hibernate after sleep Never");
+            Assert.True(asked.Count == 1 && machine.Asked is [_, "Hibernate 0"]);
+            // One press is not enough to turn it off.
+            await Press("Shut down");
+            Picture(window, "Windows-off");
+            // A second press of A must not turn it off.
+            Assert.True(view.HasPage && machine.Asked.Count == 2 && Named("Cancel").IsFocused);
+            await Press("Cancel");
+            Assert.True(!view.HasPage && machine.Asked.Count == 2);
+            await Press("Shut down"); await Press("Shut down now");
+            Assert.Equal("ShutDown", machine.Asked[^1]);
+            view.Show("Windows"); await Settle(300);
+            await Press("Bluetooth devices");
+            Assert.Contains("Last battery 65 %", AllText(view));
+            Picture(window, "Bluetooth");
+            view.Press(Pad.B); await Settle(100);
+            Assert.True(view.Tab == "Windows" && !view.HasPage);
+        }, machine);
+    }
+
+    [Fact]
+    public Task Volume_buttons_show_in_the_panel_and_keep_the_place()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, _) =>
+        {
+            view.Show("Windows");
+            await Settle(400);
+            var row = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Wi-Fi networks");
+            row.Focus();
+            machine.Windows = machine.ReadWindows() with { Volume = 77, Hdr = null, Wifi = null };
+            await Settle(1400);
+            Assert.Contains("77 %", AllText(view));
+            Assert.DoesNotContain("HDR", AllText(view));
+            Assert.Equal("Wi-Fi networks", Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Button>().First(b => b.IsFocused)));
+        }, machine);
+    }
+
+    [Fact]
+    public Task Services_can_be_turned_off_and_all_back_on()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            ToggleSwitch Switch(string name) => view.GetVisualDescendants().OfType<ToggleSwitch>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Open()
+            {
+                view.Show("Windows"); await Settle(400);
+                view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Windows services").Focus();
+                view.Press(Pad.A); await Settle(400);
+            }
+            view.ChangeAsked += (_, change, _) => change();
+            await Open();
+            Switch("Print Spooler").Focus(); view.Press(Pad.A); await Settle(100);
+            Assert.Equal(["Service Spooler False"], machine.Asked);
+            await Open();
+            Assert.True(Switch("Print Spooler").IsChecked == false && AllText(view).Contains("Turned off here: 1"));
+            Picture(window, "Services-off");
+            // High risk has no switch at all.
+            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "High").Focus(); view.Press(Pad.A); await Settle(200);
+            Assert.True(view.GetVisualDescendants().OfType<ToggleSwitch>().Count() == 0 && AllText(view).Contains("always stay on"));
+            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Turn all back on").Focus(); view.Press(Pad.A); await Settle(100);
+            Assert.Equal("Service all True", machine.Asked[^1]);
+            await Open();
+            Assert.DoesNotContain("Turned off here", AllText(view));
+        }, machine);
+    }
+
+    [Fact]
+    public Task Boost_picture_edges_and_stock_can_be_reached()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            view.Show("Power"); await Settle(300);
+            await Press("CPU boost Off");
+            Picture(window, "Power-boost");
+            view.Show("Screen"); await Settle(400);
+            await Press("Picture preset"); await Press("Picture preset Warm");
+            Picture(window, "Screen-picture");
+            view.Show("Graphics"); await Settle(400);
+            await Press("Smooth edges"); await Press("Smooth edges Instead of MSAA");
+            Picture(window, "Graphics-edges");
+            Assert.Equal(["Boost False", "Picture Warm", "Edges 1"], machine.Asked);
+            var stock = 0;
+            view.StockAsked += () => stock++;
+            view.Press(Pad.Y); await Settle(200);
+            view.GetVisualDescendants().OfType<Button>().First(b => AllText(b).StartsWith("Back to stock")).Focus(); view.Press(Pad.A); await Settle(200);
+            Assert.Equal(0, stock);
+            Picture(window, "Stock");
+            view.Press(Pad.A); await Settle(100);
+            Assert.Equal(1, stock);
+        }, machine);
     }
 
     [Fact]

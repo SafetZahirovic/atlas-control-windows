@@ -51,6 +51,11 @@ public sealed class PowerSettings
     public float[]? VrrBefore { get; set; }
     /// <summary>The graphics driver before the last update from here.</summary>
     public string? DriverBefore { get; set; }
+    /// <summary>What Windows had for the CPU boost before it was turned off here, with and without the charger.</summary>
+    public uint[]? BoostBefore { get; set; }
+    /// <summary>When Windows hibernated before it was changed here, in seconds, with and without the charger.</summary>
+    public uint[]? HibernateBefore { get; set; }
+    public PictureLook Picture { get; set; }
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

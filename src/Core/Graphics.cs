@@ -1,7 +1,7 @@
 namespace AtlasControl.Core;
 
 /// <summary>What the panel can set in Intel's graphics driver.</summary>
-public enum GraphicsField { FrameLimit, LowLatency, FrameSync, FrameGeneration, Endurance, Sharpness }
+public enum GraphicsField { FrameLimit, LowLatency, FrameSync, FrameGeneration, Endurance, Sharpness, Edges }
 
 /// <summary>Ways a game can draw. The numbers are Intel's.</summary>
 [Flags]
@@ -27,12 +27,14 @@ public static class GraphicsRules
     public static readonly (int Value, string Name)[] Latency = [(0, "Off"), (1, "On"), (2, "Boost")];
     public static readonly (int Value, string Name)[] Generation = [(0, "Game decides"), (1, "2x"), (2, "3x"), (3, "4x")];
     public static readonly (int Value, string Name)[] Syncs = [(1, "Game decides"), (4, "VSync"), (8, "Smooth"), (32, "Screen limit")];
+    /// <summary>Intel's CMAA, which smooths edges.</summary>
+    public static readonly (int Value, string Name)[] Edges = [(0, "Off"), (1, "Instead of MSAA"), (2, "Also after the game's own")];
     /// <summary>0 is off. Else 1 plus Intel's mode. 9 is Intel's automatic, which is only shown.</summary>
     public static readonly (int Value, string Name)[] Endurance = [(0, "Off"), (1, "Faster"), (2, "Balanced"), (3, "Longest")];
     public const int EnduranceAutomatic = 9;
 
     /// <summary>Settings that can be different for one game. Sharpness belongs to the screen.</summary>
-    public static readonly GraphicsField[] ForOneGame = [GraphicsField.FrameLimit, GraphicsField.LowLatency, GraphicsField.FrameSync, GraphicsField.Endurance, GraphicsField.FrameGeneration];
+    public static readonly GraphicsField[] ForOneGame = [GraphicsField.FrameLimit, GraphicsField.LowLatency, GraphicsField.FrameSync, GraphicsField.Endurance, GraphicsField.FrameGeneration, GraphicsField.Edges];
 
     /// <summary>What a setting is without anybody choosing.</summary>
     public static int Usual(GraphicsField f) => f == GraphicsField.FrameSync ? 1 : 0;
@@ -45,6 +47,7 @@ public static class GraphicsRules
         GraphicsField.FrameSync => value is 1 or 4 or 8 or 32 && (now.Syncs & value) != 0,
         GraphicsField.FrameGeneration => value is >= 0 and <= 3,
         GraphicsField.Endurance => value is >= 0 and <= 3 or EnduranceAutomatic,
+        GraphicsField.Edges => value is >= 0 and <= 2,
         GraphicsField.Sharpness => value >= 0 && value <= now.MostSharp,
         _ => false
     };

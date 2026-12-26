@@ -21,9 +21,12 @@ internal static class Settings
             s.ShortcutKeys = BackCombos.Clean(s.ShortcutKeys);
             s.Overlay = OverlaySettings.Clean(s.Overlay);
             s.FpsLimit = Core.FpsLimit.Clean(s.FpsLimit);
+            if (!Enum.IsDefined(s.Picture)) s.Picture = PictureLook.Standard;
+            if (s.BoostBefore is { Length: not 2 }) s.BoostBefore = null;
+            if (s.HibernateBefore is { Length: not 2 }) s.HibernateBefore = null;
             if (!Enum.IsDefined(s.Fans)) s.Fans = FanChoice.Automatic;
             // A damaged file must never set something odd.
-            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, ShortcutKeys = s.ShortcutKeys, StockKeys = s.StockKeys, PauseGames = s.PauseGames, FpsLimit = s.FpsLimit, LimiterIsOurs = s.LimiterIsOurs, LeftOut = s.LeftOut, GraphicsLikeAll = s.GraphicsLikeAll, Lights = s.Lights, Pad = s.Pad, Overlay = s.Overlay };
+            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, ShortcutKeys = s.ShortcutKeys, StockKeys = s.StockKeys, PauseGames = s.PauseGames, FpsLimit = s.FpsLimit, LimiterIsOurs = s.LimiterIsOurs, LeftOut = s.LeftOut, GraphicsLikeAll = s.GraphicsLikeAll, Lights = s.Lights, Pad = s.Pad, Overlay = s.Overlay, VrrBefore = s.VrrBefore, BoostBefore = s.BoostBefore, HibernateBefore = s.HibernateBefore, Picture = s.Picture };
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }

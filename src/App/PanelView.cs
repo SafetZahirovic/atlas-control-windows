@@ -144,7 +144,7 @@ public sealed class PanelView : UserControl
             "Power" => PowerTab(),
             "Screen" => ScreenPage(),
             "Controls" => ControlsTab(),
-            "Windows" => WindowsTab(),
+            "Windows" => WindowsPage(),
             "Graphics" => Graphics(),
             "Overlay" => Overlay(),
             _ => LightsTab.Build(_machine)
@@ -294,8 +294,8 @@ public sealed class PanelView : UserControl
     private void FocusFirst()
     {
         var items = Items();
-        // What is chosen now, else the first
-        if (items.Count > 0) (items.FirstOrDefault(c => c.Classes.Contains("accent")) ?? items[0]).Focus(NavigationMethod.Directional);
+        // What is chosen now in the first group, else the first
+        if (items.Count > 0) (items.FirstOrDefault(c => c.Classes.Contains("accent") && c.Parent == items[0].Parent) ?? items[0]).Focus(NavigationMethod.Directional);
         else _scroll.Focus();
     }
 
@@ -454,12 +454,24 @@ public sealed class PanelView : UserControl
         [
             Ui.Head("Power mode"), pick, own, wrong, other,
             .. FanCards(),
+            .. Boost(why => { wrong.Text = $"Not changed: {why}"; wrong.IsVisible = why is not null; }),
             Ui.Head("Right now"), Stats(big, ["CPU and GPU", "Battery", "CPU", "Left RPM", "Right RPM"]),
             Ui.CardOf(battery)
         ];
         static string Limit(int percent) => percent == PowerCommand.NoLimit ? "No limit" : $"{percent} %";
         static string Rpm(int? rpm) => rpm switch { null => "–", 0 => "Off", _ => $"{rpm:#,0}" };
         static void Restart(DispatcherTimer t) { t.Stop(); t.Start(); }
+    }
+
+    private Control[] Boost(Action<string?> say)
+    {
+        if (_machine.CpuBoost is not { } on) return [];
+        return
+        [
+            Ui.Head("CPU boost"),
+            Ui.Segment("CPU boost", [(1, "On"), (0, "Off")], on ? 1 : 0, async to => say(await Task.Run(() => _machine.SetCpuBoost(to == 1))), true),
+            Ui.Note("Off keeps the CPU below about 1.8 GHz: cooler, but many games run slower.")
+        ];
     }
 
     private int _changes;
@@ -641,21 +653,36 @@ public sealed class PanelView : UserControl
         return _pad ??= new(_machine, SetPage, PageHead, () => Show("Controls"));
     }
 
-    private Control WindowsTab()
+    private WindowsTab.Panel ForWindows => new(page => { _refresh = null; SetPage(() => Show("Windows"), page); }, PageHead, Settings, ShowServices, ShowBluetooth,
+        () => KeyboardAsked?.Invoke(), () => DesktopModeOn, on => DesktopModeAsked?.Invoke(on), (doing, change, done) => ChangeAsked?.Invoke(doing, change, done), () => Show("Windows"));
+
+    private Control WindowsPage()
     {
-        _refresh = null;
-        return Ui.Stack(
-            Ui.Head("Opens in Windows"),
-            Ui.CardOf(Settings("Wi-Fi", null, "network-wifi"), Settings("Bluetooth", null, "bluetooth"), Settings("Sound", null, "sound"), Settings("Flight mode", null, "network-airplanemode")),
-            Ui.CardOf(Ui.GoRow("Windows services", "What runs, the risk and the memory", ShowServices)),
-            Ui.CardOf(Settings("Power and sleep", null, "powersleep"), Settings("Startup apps", "Often use more memory than services", "startupapps"), Settings("Touch keyboard", "Choose the gamepad layout here", "personalization-touchkeyboard"), Settings("All Windows settings", null, "")));
+        var tab = new WindowsTab(_machine, ForWindows);
+        _refresh = tab.Refresh;
+        return tab.Page;
     }
 
-    private Button Settings(string title, string? sub, string page) => Ui.GoRow(title, sub, () =>
+    private void ShowBluetooth()
     {
-        CloseAsked?.Invoke();
-        try { _machine.OpenSettings(page); } catch (Exception e) { Log.Add($"Could not open {title}: {e.Message}"); }
-    });
+        var tab = new WindowsTab(_machine, ForWindows, true);
+        SetPage(() => Show("Windows"), tab.Page);
+        _refresh = tab.Refresh;
+    }
+
+    /// <summary>A change that needs the panel out of the way: what is being done, the change itself, and what to say when it worked.</summary>
+    public event Action<string, Func<string?>, string>? ChangeAsked;
+
+    private Button Settings(string title, string? sub, string page)
+    {
+        var b = Ui.GoRow(title, sub, () =>
+        {
+            CloseAsked?.Invoke();
+            try { _machine.OpenSettings(page); } catch (Exception e) { Log.Add($"Could not open {title}: {e.Message}"); }
+        });
+        Avalonia.Automation.AutomationProperties.SetName(b, title);
+        return b;
+    }
 
     private async void ShowServices()
     {
@@ -679,24 +706,34 @@ public sealed class PanelView : UserControl
     private void ServicesPage(List<ServiceRow> rows, Risk risk)
     {
         var pick = Ui.Segment("Risk", Enum.GetValues<Risk>().Select(r => ((int)r, RiskName(r))), (int)risk, r => ServicesPage(rows, (Risk)r), true);
+        var off = rows.Count(r => r.On == false);
+        Control[] back = off == 0 ? [] : [Ui.CardOf(Ui.Row($"Turned off here: {off}", null, Ui.Button("Turn all back on", () => ChangeAsked?.Invoke("", () => _machine.SetService(null, true), "All services are on again"))))];
         var shown = rows.Where(r => r.Risk == risk).OrderByDescending(r => r.Running).ThenByDescending(r => r.MemoryMB ?? -1).Select(ServiceCard);
         SetPage(() => Show("Windows"), Ui.Stack(
-            [PageHead("Windows services", "Only a list. Nothing can be turned off in this build"), pick, Ui.Note(risk switch
+            [PageHead("Windows services", "Windows asks for administrator rights"), pick, .. back, Ui.Note(risk switch
             {
                 Risk.Low => "Low risk: safe to turn off, if you don't use the feature.",
                 Risk.Medium => "Medium risk: depends on what you use.",
-                Risk.High => "High risk: keep these on.",
+                Risk.High => "High risk: these always stay on.",
                 _ => "We have not looked at these. Leave them as they are."
-            }), Ui.CardOf(shown), Ui.Note("Don’t expect more FPS from turning these off. Impact is our estimate, memory is measured.")]));
+            }), Ui.CardOf(shown), Ui.Note("Don’t expect more FPS from turning these off. Some changes count after a restart. Impact is our estimate, memory is measured.")]));
     }
 
     private static string RiskName(Risk r) => r == Risk.NotJudged ? "Others" : r.ToString();
 
-    private static Control ServiceCard(ServiceRow r)
+    private Control ServiceCard(ServiceRow r)
     {
-        var use = !r.Running ? "Not running" : r.MemoryMB is not { } mb ? "Memory unknown" : r.SharedWith > 0 ? $"{mb:0.#} MB, shared with {r.SharedWith}" : $"{mb:0.#} MB";
+        var use = r.On == false ? "Turned off" : !r.Running ? "Not running" : r.MemoryMB is not { } mb ? "Memory unknown" : r.SharedWith > 0 ? $"{mb:0.#} MB, shared with {r.SharedWith}" : $"{mb:0.#} MB";
         var facts = Ui.Text(r.Impact.Length > 0 ? $"{use}  ·  Impact: {r.Impact.ToLowerInvariant()}" : use, 12.5, r.Running ? Ui.Accent : Ui.Dim);
         var s = new StackPanel { Margin = new(0, 8), Children = { Ui.Text(r.Name), Ui.Text(r.Risk is Risk.Low or Risk.Medium ? $"You lose: {r.Note}" : r.Note, 13, Ui.Dim), facts } };
+        if (r.On is { } on)
+        {
+            var use2 = Ui.Switch(on, to => ChangeAsked?.Invoke("", () => _machine.SetService(r.Id, to), $"{r.Name} is {(to ? "on" : "off")}"));
+            Avalonia.Automation.AutomationProperties.SetName(use2, r.Name);
+            use2.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(use2, 1);
+            return new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 12, Children = { s, use2 } };
+        }
         return new Border { Focusable = true, Tag = Ui.Nav, Classes = { "item" }, Margin = new(-14, 0), Padding = new(14, 0), CornerRadius = new(8), Background = Brushes.Transparent, Child = s };
     }
 
@@ -721,12 +758,24 @@ public sealed class PanelView : UserControl
             Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only what you ask for"),
                 Ui.Row("Start with Windows", "Quietly, without opening the panel", Ui.Switch(_machine.StartsWithWindows, on => _machine.StartsWithWindows = on)),
                 Ui.Row("Close the app completely", "The buttons and the power mode then go back to before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
+            Ui.CardOf(Ui.GoRow("Back to stock", "Undoes what this app changed", ShowStock)),
             Ui.Head("This device"),
             Ui.CardOf([Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows),
                 .. _machine.FanControl == true ? new Control[] { Ui.Row("Fan control", "Removes its service. The device decides again", Ui.Button("Remove", () => FanControlAsked?.Invoke(false))) } : [],
                 Ui.GoRow("What the buttons send", "For finding problems", ShowSent)]),
             Ui.Note("Unofficial. Not made or approved by Acer.")));
     }
+
+    private void ShowStock()
+    {
+        _refresh = null;
+        SetPage(ShowAppSettings, Ui.Stack(PageHead("Back to stock", "As if this app was never here"),
+            Ui.CardOf(Ui.Row("Put everything back?", "Windows asks once for administrator rights. Then the app closes", Ui.Button("Put back", () => StockAsked?.Invoke()))),
+            Ui.Note("Goes back: power mode, fans, CPU boost, lights, buttons, picture, VRR, hibernation, Windows services and PredatorSense."),
+            Ui.Note("Stays as it is: the battery charge limit, brightness, resolution, the settings in Intel's driver, and RTSS, which you can remove in Windows.")));
+    }
+
+    public event Action? StockAsked;
 
     private void ShowSent()
     {

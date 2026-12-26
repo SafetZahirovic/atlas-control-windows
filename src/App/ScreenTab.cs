@@ -129,6 +129,12 @@ internal sealed class ScreenTab
             parts.Add(Ui.CardOf(Ui.Row("Variable refresh rate (VRR)", v.On ? $"Now {v.From} to {v.To} Hz" : "The screen always runs at its full rate", use), limit));
         }
         else parts.Add(Ui.CardOf(limit));
+        if (s.BuiltIn)
+        {
+            parts.Add(Ui.Head("Picture"));
+            var look = (int)_machine.PowerSettings.Picture;
+            parts.Add(Ui.CardOf(Ui.Row("Picture preset", "For the built-in screen", new Drop("Picture preset", PictureLooks.Names, look, PictureLooks.Names[look].Name, to => _ = Do(() => _machine.SetPicture((PictureLook)to)), "Not used in HDR, and some games set their own."))));
+        }
         parts.Add(Ui.Head("Opens in Windows"));
         parts.Add(Ui.CardOf(_settings("Size of text and apps", _machine.Screen() is { } size ? $"Now {size.ScalePercent} %" : null, "display"), _settings("Night light", null, "nightlight"), _settings("HDR", null, "display-hdr")));
         _page.Children.Clear();

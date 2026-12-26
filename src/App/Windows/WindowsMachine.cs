@@ -46,6 +46,7 @@ internal sealed partial class WindowsMachine : IMachine
             if (_padTurns > 0 && PowerSettings.Pad.Count > 0 && _padTries++ < 12) lock (_padLock) if (PadSetup.Set(PowerSettings.Pad, []) is null) { _padSet = PowerSettings.Pad; _padTurns--; }
             if (_lightTurns > 0 && PowerSettings.Lights.Enabled && _lightTries++ < 12 && Windows.Lights.Set(PowerSettings.Lights) is null) _lightTurns--;
             KeepLimit();
+            KeepPicture();
             _keys?.Change(5000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
         _blowing = new Timer(_ =>
@@ -278,6 +279,7 @@ internal sealed partial class WindowsMachine : IMachine
         _keys = null;
         _blowing?.Dispose();
         _blowing = null;
+        if (PowerSettings.Picture != PictureLook.Standard) Picture.SetLook(PictureLook.Standard);
         if (PowerSettings.FpsLimit > 0) SetFpsLimit(0);
         if (PowerSettings.LimiterIsOurs && Rtss.CloseIfFree()) PowerSettings.LimiterIsOurs = false;
         PowerSettings.Fans = FanChoice.Automatic;
@@ -414,7 +416,8 @@ internal sealed partial class WindowsMachine : IMachine
                 .Select(s => new RunningService(Marshal.PtrToStringUni(s.Name)!, Marshal.PtrToStringUni(s.Display)!, s.ProcessId, s.State == 4))
                 .ToList();
             var memory = found.Where(s => s.ProcessId != 0).Select(s => s.ProcessId).Distinct().ToDictionary(p => p, MemoryMB);
-            return Core.Services.Rows(found, pid => memory.GetValueOrDefault(pid));
+            var off = ServiceSwitch.Off;
+            return Core.Services.Rows(found, pid => memory.GetValueOrDefault(pid), ServiceSwitch.StartType, id => off.Contains(id, StringComparer.OrdinalIgnoreCase));
         }
         finally { Marshal.FreeHGlobal(buffer); Native.CloseServiceHandle(scm); }
     }
@@ -496,6 +499,134 @@ internal sealed partial class WindowsMachine : IMachine
         Settings.Save(PowerSettings);
         return null;
     });
+
+    // ---- Windows ----------------------------------------------------------
+
+    private static T? Try<T>(string what, Func<T> read) { try { return read(); } catch (Exception e) { Once($"{what}: {e.Message}"); return default; } }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Said = new();
+    /// <summary>These are read every second, so the same trouble is only written down once.</summary>
+    private static void Once(string text) { if (Said.TryAdd(text, true)) Log.Add(text); }
+    private static string? Change(string what, Func<string?> change)
+    {
+        string? wrong;
+        try { wrong = change(); } catch (Exception e) { wrong = e.Message; }
+        Log.Add($"{what}: {wrong ?? "done"}");
+        return wrong;
+    }
+
+    public WindowsValues ReadWindows()
+    {
+        var (wifi, bluetooth) = Try("Radios", Radios.Read);
+        var sound = Try("Sound", Sound.Read);
+        var hibernate = PowerPlans.Hibernate;
+        // The value without the charger, because that is when it matters
+        return new(wifi, bluetooth, bluetooth == true ? BluetoothThings().Count(t => t.Connected) : 0, sound.Volume, sound.Microphone, sound.Outputs ?? [], sound.Output, Try("HDR", () => Picture.Hdr),
+            hibernate is null ? null : PowerPlans.HibernateReady ? WindowsRules.Minutes(hibernate[1]) : 0, PowerPlans.HibernateReady);
+    }
+
+    public string? SetRadios(bool? wifi, bool? bluetooth) => Change($"Wi-Fi {wifi?.ToString() ?? "same"}, Bluetooth {bluetooth?.ToString() ?? "same"}", () => Radios.Set(wifi, bluetooth));
+    public List<BluetoothThing> BluetoothThings() => Try("Bluetooth devices", Radios.Paired) ?? [];
+    public string? SetVolume(int percent) { try { Sound.SetVolume(percent); return null; } catch (Exception e) { return e.Message; } }
+    public string? SetMicrophone(bool on) => Change($"Microphone {(on ? "on" : "off")}", () => { Sound.SetMicrophone(on); return null; });
+    public string? SetOutput(string id) => Change("Sound output", () => { Sound.SetOutput(id); return null; });
+    public string? SetHdr(bool on) => Change($"HDR {(on ? "on" : "off")}", () => Picture.SetHdr(on));
+    public string? Leave(Leaving how) => Change($"{how}", () => PowerPlans.Leave(how));
+    public string? SetService(string? id, bool on) => Change($"Service {id ?? "all"} {(on ? "on" : "off")}", () => ServiceSwitch.Ask(id, on));
+
+    public string? SetHibernate(int minutes) => Change($"Hibernate after {minutes} minutes", () =>
+    {
+        if (PowerPlans.Hibernate is not { } before) return "it can't be read";
+        if (minutes > 0 && !PowerPlans.HibernateReady && PowerPlans.AskHibernate(true) is { } wrong) return wrong;
+        if (PowerSettings.HibernateBefore is null) { PowerSettings.HibernateBefore = before; Settings.Save(PowerSettings); }
+        return PowerPlans.SetHibernate([(uint)minutes * 60, (uint)minutes * 60]);
+    });
+
+    public bool? CpuBoost => NotAllowed is null && PowerPlans.Boost is { } b ? b[0] != 0 || b[1] != 0 : null;
+
+    public string? SetCpuBoost(bool on) => Change($"CPU boost {(on ? "on" : "off")}", () =>
+    {
+        if (NotAllowed is { } not) return not;
+        if (PowerPlans.Boost is not { } before) return "it can't be read";
+        if (!on)
+        {
+            // Written down before anything changes
+            if (before[0] != 0 || before[1] != 0) { PowerSettings.BoostBefore = before; Settings.Save(PowerSettings); }
+            return PowerPlans.SetBoost([0, 0]);
+        }
+        // 2 is what this device has from the factory.
+        if (PowerPlans.SetBoost(PowerSettings.BoostBefore is { } b && b.Any(x => x != 0) ? b : [2, 2]) is { } wrong) return wrong;
+        PowerSettings.BoostBefore = null;
+        Settings.Save(PowerSettings);
+        return null;
+    });
+
+    public string? SetPicture(PictureLook look) => Change($"Picture {look}", () =>
+    {
+        if (Picture.SetLook(look) is { } wrong) return wrong;
+        PowerSettings.Picture = look;
+        Settings.Save(PowerSettings);
+        return null;
+    });
+
+    /// <summary>Windows forgets the picture with a restart. Another screen gets its own colours back.</summary>
+    private void KeepPicture()
+    {
+        if (PowerSettings.Picture == PictureLook.Standard || !ScreenSettings.BuiltIn()) return;
+        if (Picture.SetLook(PowerSettings.Picture) is { } wrong) Once($"Picture: {wrong}");
+    }
+
+    public string? BackToStock()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        // The service must be free to go.
+        PowerSettings.Fans = FanChoice.Automatic;
+        _fans.Tell(null);
+        List<string> admin = [];
+        if (ServiceSwitch.Off.Length > 0) admin.Add("services");
+        if (PowerPlans.HibernateIsOurs) admin.Add("hibernate");
+        if (Acer is AcerState.Off or AcerState.PartlyOff) admin.Add("acer");
+        if (FanService.IsInstalled) admin.Add("fans");
+        if (ButtonSwitch.IsOn == true) admin.Add("button");
+        if (FrameAccess.State is FrameRight.Ours or FrameRight.AfterSignIn) admin.Add("frames");
+        if (Rtss.State == LimiterState.Ready) admin.Add("limiter");
+        List<string> wrong = [];
+        void Note(string? w) { if (w is not null) wrong.Add(w); }
+        // First, so nothing has changed if the user says no.
+        if (admin.Count > 0)
+        {
+            SetFpsLimit(0);
+            if (PowerSettings.LimiterIsOurs) Rtss.CloseIfFree();
+            if (Administrator.Ask(["--stock", me.User!.Value, .. admin], code => $"Some of it could not be put back ({code})") is { } w) return w;
+        }
+        if (PowerSettings.BoostBefore is not null) Note(SetCpuBoost(true));
+        if (PowerSettings.HibernateBefore is { } h) { Note(PowerPlans.SetHibernate(h)); PowerSettings.HibernateBefore = null; }
+        if (PowerSettings.Picture != PictureLook.Standard) Note(SetPicture(PictureLook.Standard));
+        if (PowerSettings.VrrBefore is not null && ReadScreen().Vrr is { On: false }) Note(SetVrr(true));
+        if (NotAllowed is null)
+        {
+            if (PowerSettings.Pad.Count > 0) Note(SetPad([], true));
+            if (PowerSettings.Lights.Enabled) { PowerSettings.Lights.Enabled = false; Note(SetLights(PowerSettings.Lights)); }
+            if (PowerSettings.Shortcuts) Note(SetShortcuts(false));
+        }
+        PowerSettings.Overlay.Level = 0;
+        PowerSettings.PauseGames = false;
+        StartsWithWindows = false;
+        ReleasePower();
+        return wrong.Count == 0 ? null : string.Join(". ", wrong);
+    }
+
+    /// <summary>The part of it that runs as administrator. One question is enough for all.</summary>
+    public static int Stock(string user, string[] parts)
+    {
+        var wrong = 0;
+        foreach (var part in parts)
+            if (part switch
+                {
+                    "services" => ServiceSwitch.AllBack(), "hibernate" => PowerPlans.AllowHibernate(false), "acer" => AcerSoftware.Set(true), "fans" => FanService.Set(false),
+                    "button" => ButtonSwitch.Set(false), "frames" => FrameAccess.Set(false, user), "limiter" => Rtss.SetUp(false, user), _ => 99
+                } is var code and not 0) wrong = code;
+        return wrong;
+    }
 
     public bool? OnlyAtlasControl => ButtonSwitch.IsOn;
     public string? SetOnlyAtlasControl(bool on) => ButtonSwitch.Ask(on);

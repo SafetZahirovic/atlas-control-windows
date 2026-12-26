@@ -14,7 +14,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
 /// <summary>If this user may hear about frames. Had: also without this app. Ours: this app asked for it.</summary>
 public enum FrameRight { No, AfterSignIn, Ours, Had }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad, SetGraphics, SetFpsLimit, SetOwnGraphics and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad, SetGraphics, SetFpsLimit, SetOwnGraphics, ReleasePower and what says so below change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -104,6 +104,26 @@ public interface IMachine
     string? SetBrightness(int percent);
     string? SetVrr(bool on);
     List<ServiceRow> Services();
+    /// <summary>Not for the window's own thread, like all below.</summary>
+    WindowsValues ReadWindows();
+    /// <summary>These return what went wrong, or null. Null as a value leaves it as it is.</summary>
+    string? SetRadios(bool? wifi, bool? bluetooth);
+    List<BluetoothThing> BluetoothThings();
+    string? SetVolume(int percent);
+    string? SetMicrophone(bool on);
+    string? SetOutput(string id);
+    string? SetHdr(bool on);
+    /// <summary>0 is never. Asks for administrator rights when Windows has hibernation turned off.</summary>
+    string? SetHibernate(int minutes);
+    string? Leave(Leaving how);
+    /// <param name="id">Null for all that were turned off here.</param>
+    string? SetService(string? id, bool on);
+    /// <summary>Null when it can't be read here.</summary>
+    bool? CpuBoost { get; }
+    string? SetCpuBoost(bool on);
+    string? SetPicture(PictureLook look);
+    /// <summary>Undoes what this app changed.</summary>
+    string? BackToStock();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
     string ToggleKeyboard();
     void OpenSettings(string page);
@@ -223,7 +243,24 @@ public sealed class ExampleMachine : IMachine
     public IReadOnlyList<string> Details() => ["Example"];
     public bool? OnlyAtlasControl { get; private set; } = false;
     public string? SetOnlyAtlasControl(bool on) { OnlyAtlasControl = on; return null; }
+    private WindowsValues _windows = new(true, true, 1, 45, true, [new("a", "Speakers (Example audio)"), new("b", "Headphones (Example)")], "a", false, 0, false);
+    public WindowsValues Windows { set => _windows = value; }
+    public WindowsValues ReadWindows() => _windows;
+    public string? SetRadios(bool? wifi, bool? bluetooth) { _windows = _windows with { Wifi = wifi ?? _windows.Wifi, Bluetooth = bluetooth ?? _windows.Bluetooth, InUse = bluetooth == false ? 0 : _windows.InUse }; return null; }
+    public List<BluetoothThing> BluetoothThings() => [new("Wireless controller", _windows.InUse > 0, 80), new("Headphones", false, 65), new("Keyboard", false, null)];
+    public string? SetVolume(int percent) { _windows = _windows with { Volume = percent }; return null; }
+    public string? SetMicrophone(bool on) { _windows = _windows with { Microphone = on }; return null; }
+    public string? SetOutput(string id) { _windows = _windows with { Output = id }; return null; }
+    public string? SetHdr(bool on) { _windows = _windows with { Hdr = on }; return null; }
+    public string? SetHibernate(int minutes) { _windows = _windows with { Hibernate = minutes, HibernateReady = true }; return null; }
+    public string? Leave(Leaving how) => null;
+    private readonly HashSet<string> _off = [];
+    public string? SetService(string? id, bool on) { if (id is null) _off.Clear(); else if (on) _off.Remove(id); else _off.Add(id); return null; }
+    public bool? CpuBoost { get; private set; } = true;
+    public string? SetCpuBoost(bool on) { CpuBoost = on; return null; }
+    public string? SetPicture(PictureLook look) { PowerSettings.Picture = look; return null; }
+    public string? BackToStock() => null;
     public List<ServiceRow> Services() => Core.Services.Rows(
         Core.Services.Notes.Values.Select((n, i) => new RunningService(n.Id, n.Name, i % 4 == 3 ? 0 : (uint)(100 + i / 2), i % 4 != 3))
-            .Append(new RunningService("SomeService", "Some other service", 900, true)).ToList(), pid => pid % 37 + 2.5);
+            .Append(new RunningService("SomeService", "Some other service", 900, true)).ToList(), pid => pid % 37 + 2.5, id => _off.Contains(id) ? 4 : 2, _off.Contains);
 }

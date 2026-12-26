@@ -182,8 +182,11 @@ internal sealed class GraphicsTab
         if (v.Has(GraphicsField.FrameSync)) rows.Add(Line(GraphicsField.FrameSync, "Frame sync", null, List(GraphicsField.FrameSync, "Frame sync", GraphicsRules.Syncs.Where(s => (v.Syncs & s.Value) != 0), "Smooth hides torn pictures without VSync's delay.")));
         if (v.Has(GraphicsField.Endurance)) rows.Add(Line(GraphicsField.Endurance, "Endurance Gaming", "Saves battery, only without charger", List(GraphicsField.Endurance, "Endurance Gaming", GraphicsRules.Endurance, "Counts after the game restarts.")));
         if (rows.Count > 0) { yield return Ui.Head("Intel graphics"); yield return Ui.CardOf(rows); }
+        var looks = new List<Control>();
         if (v.Has(GraphicsField.Sharpness) && v.MostSharp > 0)
-            yield return Ui.CardOf(Ui.Row("Sharpness", "For the whole screen", List(GraphicsField.Sharpness, "Sharpness", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")))));
+            looks.Add(Ui.Row("Sharpness", "For the whole screen", List(GraphicsField.Sharpness, "Sharpness", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")))));
+        if (v.Has(GraphicsField.Edges)) looks.Add(Line(GraphicsField.Edges, "Smooth edges", "Intel calls this CMAA", List(GraphicsField.Edges, "Smooth edges", GraphicsRules.Edges, "Counts after the game restarts.")));
+        if (looks.Count > 0) { yield return Ui.Head("Image quality"); yield return Ui.CardOf(looks); }
     }
 }
 

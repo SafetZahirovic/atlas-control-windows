@@ -45,6 +45,7 @@ internal static class Native
     [DllImport("user32")] public static extern uint GetRawInputData(nint raw, uint cmd, byte[]? data, ref uint size, uint header);
     [DllImport("user32")] public static extern uint GetRawInputDeviceList([Out] RawDeviceItem[]? list, ref uint n, uint size);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint GetRawInputDeviceInfoW(nint device, uint cmd, char[]? data, ref uint size);
+    [DllImport("user32")] public static extern bool PostMessageW(nint hwnd, uint msg, nint w, nint l);
     [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);

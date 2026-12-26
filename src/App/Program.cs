@@ -29,6 +29,11 @@ internal static class Program
         if (args is ["--driver-try", var found, .. var signed]) return GraphicsDriver.Try(found, signed);
         if (args is ["--driver", "point" or "now", var setup]) return GraphicsDriver.Run(args[1] == "now", setup);
         if (args is ["--screen-try", var seen]) return ScreenTry.Run(seen);
+        if (args is ["--service", "on" or "off", var service]) return ServiceSwitch.Set(service, args[1] == "on");
+        if (args is ["--services-back"]) return ServiceSwitch.AllBack();
+        if (args is ["--hibernate", "on" or "off"]) return PowerPlans.AllowHibernate(args[1] == "on");
+        if (args is ["--stock", var who, .. var parts]) return WindowsMachine.Stock(who, parts);
+        if (args is ["--windows-try", var looked]) return WindowsTry.Run(looked);
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");
         if (args is ["--acer", "on" or "off"]) return AcerSoftware.Set(args[1] == "on");

@@ -178,6 +178,16 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 - To go back: the restore point, **Roll back driver** in Device Manager, or an older driver from Intel's page.
 - `AtlasControl.exe --driver-try <file> [Intel programs]` looks in Downloads and tests the signature check. It installs nothing.
 
+
+## Windows
+
+- **Wi-Fi, Bluetooth and flight mode** change at once. If a device is connected when Bluetooth goes off, it goes on again after 15 seconds without an answer.
+- **Hibernate after sleep** needs administrator rights the first time. Fast Startup stays off, so "Shut down" is still a real one. Never start Linux while Windows hibernates.
+- **Windows services** with low or medium risk have a switch. How each one was is written down first, and "Turn all back on" uses that. A service that something important needs is refused.
+- **Restart** and **Shut down** ask once more. **Sleep** turns the screen off, and the device then goes to sleep by itself.
+- **App settings > Back to stock** undoes what the app changed, and closes it.
+- `AtlasControl.exe --windows-try <file>` tries sound, picture, CPU boost, hibernate time and Bluetooth, and puts them back. Bluetooth is only tried when nothing is connected, and Wi-Fi is only read.
+
 ## Screen
 
 **Screen** changes Windows' own settings and Intel's driver, without administrator rights. They stay without Atlas Control.

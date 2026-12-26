@@ -15,6 +15,7 @@ A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predato
 | ![Screen](mockups/03-screen.png) | ![OptiScaler](mockups/06-optiscaler.png) | ![System](mockups/07-system.png) |
 
 - **[The plan](SPEC.md):** what is possible, what is not known yet, and how it could be built
+- **[Windows services](SERVICES.md):** which ones can be turned off, and how much it helps
 - **[Atlas Control for Linux](https://github.com/SafetZahirovic/atlas-control):** the plugin this idea comes from, which does exist
 
 ## Make the pictures again

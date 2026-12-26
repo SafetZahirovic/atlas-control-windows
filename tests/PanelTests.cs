@@ -536,7 +536,8 @@ public class PanelTests
             async Task Move(string name, Pad to, int times)
             {
                 view.GetVisualDescendants().OfType<Slider>().First(s => Avalonia.Automation.AutomationProperties.GetName(s) == name).Focus();
-                for (var i = 0; i < times; i++) { view.Press(to); await Settle(20); }
+                // Without waiting, because on a slow computer that would be more than one change.
+                for (var i = 0; i < times; i++) view.Press(to);
                 await Settle(700);
             }
             view.Show("Controls");
@@ -721,7 +722,7 @@ public class PanelTests
             Assert.DoesNotContain("Intel's own limit", AllText(view));
             // Several steps are one change.
             Named("Any limit").Focus();
-            for (var i = 0; i < 3; i++) { view.Press(Pad.Right); await Settle(30); }
+            for (var i = 0; i < 3; i++) view.Press(Pad.Right);
             await Settle(1200);
             Assert.Equal(["Limit 40", "Limit 43"], machine.Asked);
             Assert.True(!Lit("FPS limit 40") && Named("Any limit").IsFocused);

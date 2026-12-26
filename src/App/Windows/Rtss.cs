@@ -34,8 +34,9 @@ internal static unsafe class Rtss
         }
     }
 
-    /// <summary>Sets the limit for all games, and starts or closes RTSS. Returns what went wrong, or null.</summary>
-    /// <param name="ours">If this app started RTSS. Otherwise it is left running.</param>
+    /// <summary>Sets the limit for all games, and starts RTSS when needed. Returns what went wrong, or null.</summary>
+    /// <remarks>Off doesn't close RTSS: that takes its file out of a running game, and a game crashed when RTSS then started again.</remarks>
+    /// <param name="ours">Becomes true when this app started RTSS.</param>
     public static string? Set(int fps, ref bool ours)
     {
         lock (One)
@@ -44,19 +45,54 @@ internal static unsafe class Rtss
             if (State != LimiterState.Ready) return fps == 0 ? null : "RTSS isn't set up";
             try { if (Write(fps) is { } wrong) return wrong; }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return $"RTSS doesn't answer: {e.Message}"; }
-            if (fps == 0)
-            {
-                // The limit is off already. When asked to close, RTSS only hides, so it is ended.
-                if (ours && Runs) { Tasks("/run", "/tn", Close); Wait(() => !Runs); }
-                ours = false;
-                return null;
-            }
-            if (Runs) return null;
+            if (fps == 0 || Runs) return null;
             var code = Tasks("/run", "/tn", Start);
             if (!Wait(() => Runs)) return $"RTSS doesn't start ({code})";
             ours = true;
             return null;
         }
+    }
+
+    /// <summary>Tells the games again. RTSS waits 15 seconds in a game with Steam's overlay, and doesn't hear about changes until then.</summary>
+    public static void Tell()
+    {
+        lock (One)
+        {
+            if (State != LimiterState.Ready || !Runs) return;
+            var library = NativeLibrary.Load(Path.Combine(Folder!, "RTSSHooks64.dll"));
+            try { ((delegate* unmanaged[Cdecl]<void>)NativeLibrary.GetExport(library, "UpdateProfiles"))(); }
+            finally { NativeLibrary.Free(library); }
+        }
+    }
+
+    /// <summary>Closes RTSS, but never while something that draws like a game is running. True when it is closed.</summary>
+    public static bool CloseIfFree()
+    {
+        lock (One)
+        {
+            if (!Runs) return true;
+            if (GameRuns()) return false;
+            // When asked to close, RTSS only hides, so the task ends it.
+            Tasks("/run", "/tn", Close);
+            return Wait(() => !Runs);
+        }
+    }
+
+    private static bool GameRuns()
+    {
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        foreach (var p in Process.GetProcesses())
+            using (p)
+            {
+                try
+                {
+                    if (p.Id == Environment.ProcessId || p.MainWindowHandle == 0 || GamePause.PathOf(p.Id) is not { } path || !Games.IsGame(path, windows, () => true)) continue;
+                    if (Games.InLibrary(path) || p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith("RTSSHooks", StringComparison.OrdinalIgnoreCase)) && GraphicsRules.Draws(p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName)) != DrawsWith.Unknown) return true;
+                }
+                // Closed meanwhile, or it runs as administrator and says nothing.
+                catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
+            }
+        return false;
     }
 
     private static bool Wait(Func<bool> until)

@@ -45,6 +45,7 @@ internal sealed partial class WindowsMachine : IMachine
             if (woke) { (_lightTurns, _lightTries) = (2, 0); (_padTurns, _padTries) = (2, 0); }
             if (_padTurns > 0 && PowerSettings.Pad.Count > 0 && _padTries++ < 12) lock (_padLock) if (PadSetup.Set(PowerSettings.Pad, []) is null) { _padSet = PowerSettings.Pad; _padTurns--; }
             if (_lightTurns > 0 && PowerSettings.Lights.Enabled && _lightTries++ < 12 && Windows.Lights.Set(PowerSettings.Lights) is null) _lightTurns--;
+            KeepLimit();
             _keys?.Change(5000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
         _blowing = new Timer(_ =>
@@ -63,12 +64,35 @@ internal sealed partial class WindowsMachine : IMachine
         if (Game is { } g && Games.Protected(g) && Rtss.StaysOut(g.Name) == false) Log.Add($"RTSS stays out of {g.Name}: {Rtss.StayOut(g.Name, true) ?? "done"}");
     }
 
+    private volatile int _tell, _free;
+
+    /// <summary>To call every 5 seconds.</summary>
+    private void KeepLimit()
+    {
+        try
+        {
+            if (_tell > 0) { _tell--; Rtss.Tell(); }
+            if (PowerSettings.FpsLimit > 0 || !PowerSettings.LimiterIsOurs || _tell > 0) return;
+            // Not every time, because it looks through the programs.
+            if (_free++ % 6 != 0 || !Rtss.CloseIfFree()) return;
+            PowerSettings.LimiterIsOurs = false;
+            Settings.Save(PowerSettings);
+            Log.Add("RTSS closed");
+        }
+        catch (Exception e) { Log.Add($"RTSS: {e.Message}"); }
+    }
+
     public LimiterState Limiter => Rtss.State;
 
     public string? SetUpLimiter(bool on)
     {
-        if (!on) SetFpsLimit(0);
-        return Rtss.Ask(on);
+        if (on) return Rtss.Ask(true);
+        SetFpsLimit(0);
+        // Without the setup this app could not close it any more.
+        if (PowerSettings.LimiterIsOurs && !Rtss.CloseIfFree()) return "Close the game first";
+        PowerSettings.LimiterIsOurs = false;
+        Settings.Save(PowerSettings);
+        return Rtss.Ask(false);
     }
 
     public string? SetFpsLimit(int fps)
@@ -79,6 +103,8 @@ internal sealed partial class WindowsMachine : IMachine
         var wrong = Rtss.Set(fps, ref ours);
         Log.Add($"FPS limit {(fps == 0 ? "off" : fps)}: {wrong ?? "done"}");
         PowerSettings.LimiterIsOurs = ours;
+        _tell = wrong is null ? FpsLimit.TellAgain : 0;
+        _free = 0;
         if (wrong is null) PowerSettings.FpsLimit = fps;
         Settings.Save(PowerSettings);
         return wrong;
@@ -251,6 +277,7 @@ internal sealed partial class WindowsMachine : IMachine
         _blowing?.Dispose();
         _blowing = null;
         if (PowerSettings.FpsLimit > 0) SetFpsLimit(0);
+        if (PowerSettings.LimiterIsOurs && Rtss.CloseIfFree()) PowerSettings.LimiterIsOurs = false;
         PowerSettings.Fans = FanChoice.Automatic;
         _fans.Tell(null);
         Settings.Save(PowerSettings);

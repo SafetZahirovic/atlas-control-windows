@@ -36,8 +36,10 @@ public static class Games
     public static bool IsGame(string path, string windows, Func<bool> fills)
     {
         if (path.StartsWith(windows.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase) || NotGames.Contains(Name(path))) return false;
-        return Libraries.Any(l => path.Contains(l, StringComparison.OrdinalIgnoreCase)) || fills();
+        return InLibrary(path) || fills();
     }
+
+    public static bool InLibrary(string path) => Libraries.Any(l => path.Contains(l, StringComparison.OrdinalIgnoreCase));
 
     public static bool IsOnline(string path) => Online.Contains(Name(path));
 

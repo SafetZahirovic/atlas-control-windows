@@ -132,7 +132,7 @@ So "full" means: everything you change while gaming is in the panel, and a butto
 - **The driver is the only memory.** The panel reads the setting from the driver each time, so it never shows something else than Intel's app does.
 - **One frame rate limit at a time.** Decided on 26 December 2026: the panel limits with RTSS, because Intel's limit did nothing in a DirectX 12 game. A new limit turns Intel's general limit off, and the panel says when a game still has one of Intel's.
 - **RTSS isn't in our download.** Guru3D says it may not be passed on without the author's permission. So the setup gets it from Guru3D's server, and Microsoft's runtime from Microsoft, and uses them only when their fingerprints are right. An installer for Atlas Control should run the same setup (`--limiter on <user>`). With permission from the author it could be in the download.
-- **How it runs:** administrator rights once. They leave two tasks in Windows, to start and to close RTSS, and let this user change the folder with RTSS' settings for games. RTSS runs only while there is a limit.
+- **How it runs:** administrator rights once. They leave two tasks in Windows, to start and to close RTSS, and let this user change the folder with RTSS' settings for games. RTSS starts with the first limit. It is closed when the limit is off and no game is running, because closing it takes its file out of a running game.
 - **Frame generation** from Intel and from OptiScaler are never on together for the same game.
 - Some changes only count after the game restarts. The library tells which can change live.
 

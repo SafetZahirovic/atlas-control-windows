@@ -33,6 +33,8 @@ internal static unsafe class LimiterTry
             }
             using (var p = Process.GetProcessesByName("RTSS").FirstOrDefault()) Say(p is not null, $"RTSS runs with {p?.WorkingSet64 / 1048576} MB, window: {p?.MainWindowHandle != 0}");
             var off = Rtss.Set(0, ref ours);
+            Say(Process.GetProcessesByName("RTSS").Length == 1, "off leaves RTSS running at first");
+            Say(Rtss.CloseIfFree(), "and it is closed when no game runs");
             var after = Frames(3);
             var left = Process.GetProcesses().Where(p => p.ProcessName.StartsWith("RTSS", StringComparison.OrdinalIgnoreCase) || p.ProcessName.StartsWith("EncoderServer", StringComparison.OrdinalIgnoreCase)).Select(p => p.ProcessName).ToList();
             Say(off is null && after > 60 && left.Count == 0, $"limit off: {after:0} FPS, {off ?? "done"}, still running: {(left.Count == 0 ? "nothing" : string.Join(", ", left))}");
@@ -41,6 +43,7 @@ internal static unsafe class LimiterTry
         finally
         {
             Rtss.Set(0, ref ours);
+            if (setUp && ours) Rtss.CloseIfFree();
             if (setUp) { var code = Rtss.SetUp(false, me.User!.Value); Say(code == 0 && Rtss.State == LimiterState.NotSetUp, $"taken away, {code}, now {Rtss.State}"); }
         }
         to.WriteLine(bad == 0 ? "ALL OK" : $"{bad} FAILED");

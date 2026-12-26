@@ -146,7 +146,7 @@ internal sealed class GamePause(PowerSettings settings)
         catch (Exception) { return false; }
     }
 
-    private static string? PathOf(int id)
+    internal static string? PathOf(int id)
     {
         var p = OpenProcess(0x1000, false, id);
         if (p == 0) return null;

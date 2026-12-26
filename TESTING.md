@@ -157,9 +157,12 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 |---|---|
 | Limit 40 in a game | The overlay shows about 40, without a restart |
 | Move **Any limit** one step | One FPS more or less |
-| Off | RTSS is closed after a moment, if Atlas Control started it |
+| A new limit right after RTSS or the game started | It can take 20 seconds, because RTSS waits for Steam's overlay |
+| Off, while a game runs | No limit, and RTSS keeps running. It is closed within a minute after the game, if Atlas Control started it |
 | A game with anti-cheat, after its panel was opened once | The panel says RTSS stays out of it, from its next start |
 | Frame generation on | Not known yet which frames RTSS counts |
+
+**Tried on 26 December 2026** in the Onimusha: Way of the Sword demo (DirectX 12, OptiScaler, no frame generation): about 52 FPS without a limit, and 40.0, 30.0 and 25.0 with one. The game crashed 3 seconds after RTSS was closed and started again while it ran, so that is never done now.
 
 `AtlasControl.exe --limiter-try <file>` limits a small window of its own to 25 and 45 FPS and writes down what it measured.
 

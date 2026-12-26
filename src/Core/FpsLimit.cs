@@ -16,6 +16,9 @@ public static class FpsLimit
     public const int Lowest = 20, Highest = 120;
     public static readonly int[] Quick = [0, 30, 40, 45, 48, 60, 72, 90];
 
+    /// <summary>How often the games are told again, every 5 seconds.</summary>
+    public const int TellAgain = 6;
+
     public static bool Allowed(int fps) => fps is 0 or (>= Lowest and <= Highest);
     public static int Clean(int fps) => Allowed(fps) ? fps : 0;
 

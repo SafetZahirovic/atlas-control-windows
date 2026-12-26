@@ -96,7 +96,7 @@ internal sealed class GraphicsTab
         }
         var gone = Ui.Button("Remove", () => _setUp(false));
         AutomationProperties.SetName(gone, "Remove the FPS limit");
-        yield return Ui.Note("For all games, with RTSS. It runs only while a limit is on, and puts a file of its own into the games. Leave out online games with anti-cheat that aren't known here.");
+        yield return Ui.Note("For all games. A change can take 20 seconds after the game starts. RTSS puts a file of its own into the games. Leave out online games with anti-cheat that aren't known here.");
         yield return Ui.CardOf(Ui.Row("Without RTSS", "It stays installed, but isn't used", gone));
     }
 

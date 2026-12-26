@@ -146,35 +146,40 @@ public class PanelTests
     }
 
     [Fact]
-    public Task Power_mode_and_charge_limit_change_with_a_controller()
+    public Task Power_mode_and_limits_change_with_a_controller()
     {
         var machine = new CountingMachine();
         return Run(async (view, window) =>
         {
             await Settle(200);
+            Picture(window, "Power-now");
             Assert.Empty(machine.Asked);
-            // It starts on Balance, the mode that is on, so A alone changes nothing.
-            view.Press(Pad.A);
-            await Settle(100);
-            Assert.DoesNotContain("Quiet", machine.Asked);
-            machine.Asked.Clear();
-            view.Press(Pad.Right); view.Press(Pad.A);
+            view.Press(Pad.Right); view.Press(Pad.Right); view.Press(Pad.A);
             await Settle(200);
-            Assert.Equal(["Turbo"], machine.Asked);
-            // Down to the switch, then to the steps. Three quick presses are one change.
-            view.Press(Pad.Down); view.Press(Pad.Down); view.Press(Pad.Left);
-            await Settle(50);
-            for (var i = 0; i < 3; i++) view.Press(Pad.A);
+            Assert.Equal(["Balanced 15/15"], machine.Asked);
+            view.Press(Pad.Down); await Settle(50); view.Press(Pad.A);
+            await Settle(200);
+            Assert.Equal("Custom 15/15", machine.Asked[^1]);
+            // Three quick steps are one change, and short bursts follow the steady limit.
+            view.Press(Pad.Down); await Settle(50);
+            for (var i = 0; i < 3; i++) view.Press(Pad.Right);
             await Settle(800);
-            Picture(window, "Power-changed");
-            Assert.Equal(["Turbo", "80"], machine.Asked);
-            view.Press(Pad.Up);
-            await Settle(50);
-            view.Press(Pad.A);
+            Assert.Equal("Custom 18/18", machine.Asked[^1]);
+            view.Press(Pad.Down); await Settle(50);
+            for (var i = 0; i < 2; i++) view.Press(Pad.Right);
             await Settle(800);
-            Assert.Equal(["Turbo", "80", "100"], machine.Asked);
-            await Settle(1200);
-            Assert.Equal(3, machine.Asked.Count);
+            Assert.Equal("Custom 18/20", machine.Asked[^1]);
+            view.Press(Pad.Left); view.Press(Pad.Left); view.Press(Pad.Left);
+            await Settle(800);
+            Assert.Equal("Custom 18/18", machine.Asked[^1]);
+            Picture(window, "Power-custom");
+            view.Press(Pad.Down); await Settle(50);
+            for (var i = 0; i < 3; i++) view.Press(Pad.Left);
+            await Settle(800);
+            Assert.Equal("80 %", machine.Asked[^1]);
+            Assert.Equal(6, machine.Asked.Count);
+            await Settle(1300);
+            Assert.Equal(6, machine.Asked.Count);
         }, machine);
     }
 
@@ -182,8 +187,11 @@ public class PanelTests
     {
         private readonly ExampleMachine _m = new();
         public readonly List<string> Asked = [];
-        public string? SetMode(PowerMode mode) { Asked.Add(mode.ToString()); return _m.SetMode(mode); }
-        public string? SetCharge(int percent) { Asked.Add($"{percent}"); return _m.SetCharge(percent); }
+        public string? Choose(PowerChoice choice, int steady, int brief) { Asked.Add($"{choice} {steady}/{brief}"); return _m.Choose(choice, steady, brief); }
+        public PowerSettings PowerSettings => _m.PowerSettings;
+        public void KeepPower() { }
+        public void ReleasePower() { }
+        public string? SetCharge(int percent) { Asked.Add($"{percent} %"); return _m.SetCharge(percent); }
         public MachineInfo Info => _m.Info;
         public LiveValues Live() => _m.Live();
         public PowerValues? Power() => _m.Power();

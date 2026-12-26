@@ -172,6 +172,11 @@ public sealed class PanelView : UserControl
         foreach (var d in new[] { Pad.Up, Pad.Down, Pad.Left, Pad.Right })
         {
             if (!pressed.HasFlag(d)) continue;
+            if (d is Pad.Left or Pad.Right && now >= 0 && items[now] is Slider slider)
+            {
+                slider.Value += d == Pad.Left ? -slider.SmallChange : slider.SmallChange;
+                return;
+            }
             var next = Moves.Next(items.Select(BoxOf).ToList(), now, d);
             if (next >= 0) Focus(items[next]);
             // Nothing further up or down: scroll, so text at the end can be read too.
@@ -266,7 +271,7 @@ public sealed class PanelView : UserControl
         return Ui.Stack([Ui.Head("Right now"), Ui.CardOf(grid), .. info.IsAtlas8 ? PowerCards() : [],
             Ui.Head("This device"),
             Ui.CardOf(Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows)),
-            NotYetCard("Own watt limits and fan speeds", "The fans follow the power mode.")]);
+            NotYetCard("Own fan speeds", "The device decides how fast the fans turn.")]);
     }
 
     private PowerValues? _power;
@@ -274,52 +279,64 @@ public sealed class PanelView : UserControl
 
     private Control[] PowerCards()
     {
-        TextBlock watts = Value(), fans = Value(), heat = Value(), limit = Value(), wrong = Ui.Note("");
+        var saved = _machine.PowerSettings;
+        TextBlock uses = Value(), watts = Value(), fans = Value(), heat = Value(), wrong = Ui.Note(""), other = Ui.Note("");
         wrong.Foreground = Ui.Warn;
         wrong.IsVisible = false;
-        PowerMode[] modes = [PowerMode.Quiet, PowerMode.Balance, PowerMode.Turbo];
-        int? wanted = null;
-        ToggleSwitch on = null!;
-        Grid step = null!;
-        // Quick presses become one change, half a second after the last one.
-        var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        (PowerChoice Choice, string Name, string Watts)[] modes =
+        [
+            (PowerChoice.UltraQuiet, "Ultra quiet", "12 W"), (PowerChoice.Quiet, "Quiet", "15 W"), (PowerChoice.Balanced, "Balanced", "20 W"),
+            (PowerChoice.Performance, "Performance", "25 W"), (PowerChoice.Turbo, "Turbo", "30 W, charging 40"), (PowerChoice.Custom, "Custom", "Your own")
+        ];
+        var (choice, steady, brief) = (saved.Choice, saved.Steady, saved.Short);
+        int? charge = null;
         bool filling = false, first = true;
+        // Moving a slider becomes one change, half a second after the last step.
+        DispatcherTimer limitsLater = Later(), chargeLater = Later();
+        var pick = new UniformGrid { Rows = 2, Columns = 3, ColumnSpacing = 6, RowSpacing = 6 };
+        var p1 = Ui.Slide("Steady limit", PowerPlan.Lowest, PowerPlan.Highest, 1);
+        var p2 = Ui.Slide("Short bursts", PowerPlan.Lowest, PowerPlan.HighestShort, 1);
+        p1.Sub.Text = "What it may use all the time";
+        var own = Ui.CardOf(p1.Row, p2.Row);
+        // The same steps as in the Linux version. 100 is no limit.
+        var stop = Ui.Slide("Stop charging at", PowerCommand.LowestLimit, PowerCommand.NoLimit, 5);
 
-        var pick = new UniformGrid { Rows = 1, ColumnSpacing = 6 };
         foreach (var m in modes)
         {
-            var b = Ui.Button(m.ToString(), () => Change(() => _machine.SetMode(m), p => p with { Mode = m }));
+            var b = Ui.Button("", () => Choose(m.Choice));
+            b.Content = new StackPanel { Children = { new TextBlock { Text = m.Name, HorizontalAlignment = HorizontalAlignment.Center }, new TextBlock { Text = m.Watts, FontSize = 12, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center } } };
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.Padding = new(2, 0);
+            b.MinHeight = 52;
             pick.Children.Add(b);
         }
-        on = Ui.Switch(false, yes => { if (!filling) Limit(yes ? 80 : PowerCommand.NoLimit); });
-        limit.MinWidth = 44;
-        limit.TextAlignment = TextAlignment.Center;
-        limit.VerticalAlignment = VerticalAlignment.Center;
-        Button less = Ui.Button("−", () => Step(-5)), more = Ui.Button("+", () => Step(5));
-        step = Ui.Row("Stop charging at", "Starts again 5 % lower", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { less, limit, more } });
-        later.Tick += (_, _) =>
+        p1.Slider.ValueChanged += (_, e) => { var v = (int)e.NewValue; if (!filling) Own(v, brief == steady ? v : Math.Max(v, brief)); };
+        p2.Slider.ValueChanged += (_, e) => { if (!filling) Own(steady, Math.Max((int)e.NewValue, steady)); };
+        stop.Slider.ValueChanged += (_, e) => { if (!filling) { charge = (int)e.NewValue; Fill(); Restart(chargeLater); } };
+        limitsLater.Tick += (_, _) => { limitsLater.Stop(); Choose(PowerChoice.Custom); };
+        chargeLater.Tick += (_, _) =>
         {
-            later.Stop();
-            if (wanted is not { } percent) return;
-            Change(() => _machine.SetCharge(percent), p => p with { ChargeLimit = percent });
-            wanted = null;
+            chargeLater.Stop();
+            if (charge is { } percent) Change(() => _machine.SetCharge(percent), () => { _power = _power is { } p ? p with { ChargeLimit = percent } : null; charge = null; });
         };
 
-        void Step(int by)
-        {
-            if ((wanted ?? _power?.ChargeLimit) is { } now and < PowerCommand.NoLimit) Limit(Math.Clamp((now + by) / 5 * 5, PowerCommand.LowestLimit, PowerCommand.HighestLimit));
-        }
-        void Limit(int percent) { wanted = percent; Fill(); later.Stop(); later.Start(); }
+        void Own(int newSteady, int newShort) { (steady, brief) = (newSteady, newShort); Restart(limitsLater); Fill(); }
 
-        async void Change(Func<string?> change, Func<PowerValues, PowerValues> after)
+        void Choose(PowerChoice wanted)
         {
-            // Show it at once. The next reading tells what the device really does.
-            if (_power is { } p) _power = after(p);
+            limitsLater.Stop();
+            choice = wanted;
+            var (s1, s2) = (steady, brief);
+            Change(() => _machine.Choose(wanted, s1, s2), null);
+        }
+
+        async void Change(Func<string?> change, Action? done)
+        {
             _changes++;
             Fill();
             var why = await Task.Run(change);
             _changes--;
+            done?.Invoke();
             wrong.Text = $"Not changed: {why}";
             wrong.IsVisible = why is not null;
             _refresh?.Invoke();
@@ -328,17 +345,25 @@ public sealed class PanelView : UserControl
         void Fill()
         {
             var p = _power;
+            // While nothing is on its way, show what is really kept.
+            if (_changes == 0 && !limitsLater.IsEnabled) (choice, steady, brief) = (saved.Choice, saved.Steady, saved.Short);
             filling = true;
-            for (var i = 0; i < modes.Length; i++) { pick.Children[i].Classes.Set("accent", p?.Mode == modes[i]); pick.Children[i].IsEnabled = p?.Mode is not null; }
-            watts.Text = p?.SteadyWatts is { } w ? $"{w} W, short {p.ShortWatts} W" : "–";
+            for (var i = 0; i < modes.Length; i++) { pick.Children[i].Classes.Set("accent", choice == modes[i].Choice); pick.Children[i].IsEnabled = p?.Mode is not null; }
+            other.IsVisible = choice == PowerChoice.None && p?.Mode is not null;
+            other.Text = $"Now {p?.Mode} from PredatorSense, {p?.SteadyWatts} W.";
+            own.IsVisible = choice == PowerChoice.Custom;
+            (p1.Slider.Value, p2.Slider.Value) = (steady, brief);
+            (p1.Value.Text, p2.Value.Text) = ($"{steady} W", $"{brief} W");
+            p2.Sub.Text = brief == steady ? "Same as the steady limit" : "May go above the steady limit for a while";
+            uses.Text = _live?.ChipWatts is { } u ? $"{u:0.0} W" : "–";
+            watts.Text = p?.SteadyWatts is { } w ? w == p.ShortWatts ? $"{w} W" : $"{w} W, short {p.ShortWatts} W" : "–";
             fans.Text = $"{Rpm(p?.LeftFan)}  ·  {Rpm(p?.RightFan)}";
             heat.Text = p?.CpuTemperature is { } t ? $"{t} °C" : "–";
-            var charge = wanted ?? p?.ChargeLimit;
-            on.IsEnabled = charge is not null;
-            on.IsChecked = charge < PowerCommand.NoLimit;
-            step.IsEnabled = charge < PowerCommand.NoLimit;
-            step.Opacity = step.IsEnabled ? 1 : 0.4;
-            limit.Text = step.IsEnabled ? $"{charge} %" : "–";
+            var limit = charge ?? p?.ChargeLimit;
+            stop.Slider.IsEnabled = limit is not null;
+            stop.Slider.Value = limit ?? PowerCommand.NoLimit;
+            stop.Value.Text = limit switch { null => "–", PowerCommand.NoLimit => "No limit", _ => $"{limit} %" };
+            stop.Sub.Text = limit < PowerCommand.NoLimit ? $"Starts again below {limit - 5} %" : "Charges to 100 %";
             filling = false;
         }
         Fill();
@@ -362,13 +387,15 @@ public sealed class PanelView : UserControl
         _refresh();
         return
         [
-            Ui.Head("Power mode"), pick, wrong,
-            Ui.CardOf(Ui.Row("CPU may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat)),
+            Ui.Head("Power mode"), pick, own, wrong, other,
+            Ui.CardOf(Ui.Row("CPU and graphics use now", null, uses), Ui.Row("They may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat)),
             Ui.Head("Battery"),
-            Ui.CardOf(Ui.Row("Charge limit", "Spares the battery", on), step)
+            Ui.CardOf(stop.Row)
         ];
         static TextBlock Value() => Ui.Text("–", color: Ui.Dim);
         static string Rpm(int? rpm) => rpm switch { null => "–", 0 => "Off", _ => $"{rpm} RPM" };
+        static void Restart(DispatcherTimer t) { t.Stop(); t.Start(); }
+        static DispatcherTimer Later() => new() { Interval = TimeSpan.FromMilliseconds(500) };
     }
 
     private int _changes;
@@ -490,7 +517,7 @@ public sealed class PanelView : UserControl
             saved,
             Ui.Head("This app"),
             Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only the power mode and the charge limit, when you ask"),
-                Ui.Row("Close the app completely", "The buttons then work as before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
+                Ui.Row("Close the app completely", "The buttons and the power mode then go back to before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
             Ui.Note("Unofficial. Not made or approved by Acer.")));
     }
 

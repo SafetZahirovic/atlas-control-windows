@@ -1,6 +1,6 @@
 namespace AtlasControl.Core;
 
-/// <summary>The two things this app can change in the power controller. Anything else can't be made here.</summary>
+/// <summary>The only things this app can change in the power controller. Anything else can't be made here.</summary>
 public sealed class PowerCommand
 {
     public const int LowestLimit = 60, HighestLimit = 95, NoLimit = 100;
@@ -12,7 +12,21 @@ public sealed class PowerCommand
 
     private PowerCommand(ushort number, params byte[] words) => (Number, _words) = (number, words);
 
-    /// <summary>One of the device's own modes. Custom needs watts first, so it isn't offered.</summary>
+    /// <summary>Writes watts into the device's Custom mode. The mode must be chosen after that, with <see cref="UseCustom" />.</summary>
+    /// <param name="now">The answer to <see cref="PowerQuestion.Limits" /> for Custom. Its other fields are not understood, so they go back unchanged.</param>
+    public static PowerCommand Custom(ReadOnlySpan<byte> now, int steady, int brief)
+    {
+        if (!PowerPlan.Allowed(steady, brief)) throw new ArgumentOutOfRangeException(nameof(steady));
+        if (PowerAnswers.Limits(now, PowerMode.Custom) is null) throw new ArgumentException("not the Custom mode", nameof(now));
+        // Operation 1, then the mode's number and its 19 bytes
+        byte[] words = [1, .. now[5..25]];
+        (words[2], words[3], words[6], words[7]) = ((byte)steady, 0, (byte)brief, 0);
+        return new(2, words);
+    }
+
+    public static readonly PowerCommand UseCustom = new(1, 1, (byte)PowerMode.Custom);
+
+    /// <summary>One of the device's own modes.</summary>
     public static PowerCommand Mode(PowerMode mode) =>
         mode is PowerMode.Quiet or PowerMode.Balance or PowerMode.Turbo ? new(1, 1, (byte)mode) : throw new ArgumentOutOfRangeException(nameof(mode));
 

@@ -29,7 +29,7 @@ public sealed class Controller(IMachine machine, Action exit)
         Log.Add($"Start: {i.Model}, BIOS {i.Bios}, Windows {i.Windows}, drawing with the {(Program.UseGraphicsCard ? "graphics card" : "CPU")}");
         _view = new PanelView(machine);
         _view.CloseAsked += Close;
-        _view.ExitAsked += exit;
+        _view.ExitAsked += async () => { await Task.Run(machine.ReleasePower); exit(); };
         _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
         _view.SaveAsked += Save;
         _view.OnlyAtlasControlAsked += OnlyAtlasControl;
@@ -44,6 +44,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _window.Closing += (_, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Close(); } };
 
         if (!OperatingSystem.IsWindows()) return;
+        machine.KeepPower();
         _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
         _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
         _buttons.Start();

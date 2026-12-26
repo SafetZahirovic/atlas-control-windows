@@ -39,13 +39,14 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime life)
         {
             life.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var controller = new Controller(OperatingSystem.IsWindows() ? new WindowsMachine() : new ExampleMachine(), () => life.Shutdown());
+            IMachine machine = OperatingSystem.IsWindows() ? new WindowsMachine() : new ExampleMachine();
+            var controller = new Controller(machine, () => life.Shutdown());
             controller.Start();
             Current = controller;
             var open = new NativeMenuItem("Open the panel");
             open.Click += (_, _) => controller.Open("Tray");
             var exit = new NativeMenuItem("Exit");
-            exit.Click += (_, _) => life.Shutdown();
+            exit.Click += async (_, _) => { await Task.Run(machine.ReleasePower); life.Shutdown(); };
             TrayIcon.SetIcons(this, [new TrayIcon { Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://AtlasControl/icon.ico"))), ToolTipText = "Atlas Control (test build)", Menu = [open, exit] }]);
             // The first start shows the panel, so nobody has to guess the button.
             Dispatcher.UIThread.Post(() => controller.Open("Start"));

@@ -11,12 +11,37 @@ internal sealed partial class WindowsMachine : IMachine
 {
     private long _idle, _total;
     private readonly PowerController _power = new();
+    private readonly ChipPower _chip = new();
+    private readonly PowerKeeper _keeper;
+    private Timer? _keeping;
+
+    public PowerSettings PowerSettings { get; } = Settings.Load();
+
+    public WindowsMachine() => _keeper = new(_power, PowerSettings, () => Settings.Save(PowerSettings), Log.Add);
+
+    public void KeepPower()
+    {
+        if (NotAllowed is not null) return;
+        // Each check starts the next one, so they never pile up.
+        _keeping = new Timer(_ =>
+        {
+            try { _keeper.Check(DateTime.UtcNow); } catch (Exception e) { Log.Add($"Power mode: {e.Message}"); }
+            _keeping?.Change(3000, Timeout.Infinite);
+        }, null, 0, Timeout.Infinite);
+    }
+
+    public void ReleasePower()
+    {
+        _keeping?.Dispose();
+        _keeping = null;
+        if (NotAllowed is null) _keeper.Release();
+    }
 
     // Only on the model it is known for
     public PowerValues? Power() => Info.IsAtlas8 ? _power.Read() : null;
 
     private string? NotAllowed => !Info.IsAtlas8 ? "Not an Atlas 8" : !PowerCommand.IsKnownBios(Info.Bios) ? $"Not tested with BIOS {Info.Bios}" : null;
-    public string? SetMode(PowerMode mode) => NotAllowed ?? _power.SetMode(mode);
+    public string? Choose(PowerChoice choice, int steady, int brief) => NotAllowed ?? _keeper.Choose(choice, steady, brief);
     public string? SetCharge(int percent) => NotAllowed ?? _power.SetCharge(percent);
 
     public MachineInfo Info { get; } = ReadInfo();
@@ -52,7 +77,7 @@ internal sealed partial class WindowsMachine : IMachine
             if (b.Rate is not (0 or int.MinValue)) watts = Math.Abs(b.Rate / 1000.0);
         }
         const double gb = 1024.0 * 1024 * 1024;
-        return new(percent, watts, charging, cpu, (mem.Total - mem.Free) / gb, mem.Total / gb);
+        return new(percent, watts, charging, cpu, _chip.Watts(), (mem.Total - mem.Free) / gb, mem.Total / gb);
     }
 
     public ScreenInfo? Screen()

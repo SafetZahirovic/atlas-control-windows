@@ -1,0 +1,32 @@
+using System.Text.Json;
+using AtlasControl.Core;
+
+namespace AtlasControl;
+
+internal static class Settings
+{
+    private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AtlasControl", "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static PowerSettings Load()
+    {
+        try
+        {
+            var s = JsonSerializer.Deserialize<PowerSettings>(System.IO.File.ReadAllText(File)) ?? new();
+            // A damaged file must never set something odd.
+            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort };
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
+    }
+
+    public static void Save(PowerSettings settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+            System.IO.File.WriteAllText(File + ".new", JsonSerializer.Serialize(settings, Options));
+            System.IO.File.Move(File + ".new", File, true);
+        }
+        catch (Exception e) { Log.Add($"Settings not saved: {e.Message}"); }
+    }
+}

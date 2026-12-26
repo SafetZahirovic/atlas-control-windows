@@ -1,6 +1,6 @@
 # First test on the Atlas 8
 
-**This build can change two things on the device, when you choose them: the power mode and the charge limit.** Both are read back, and only on a BIOS we know (1.03 and 1.05). It doesn't touch the fans, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
+**This build can change two things on the device, when you choose them: the power mode with its watts, and the charge limit.** Both are read back, and only on a BIOS we know (1.03 and 1.05). It doesn't touch the fans, lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
 
 ## Before you start
 
@@ -22,7 +22,7 @@
 | 8 | Press **M1 + RB**, or X in desktop mode | Open Windows' touch keyboard | See if it is the gamepad layout |
 | 9 | Do 3 and 4 with **another controller** | Work the same | |
 | 10 | Sleep and wake, then do 1, 3 and 6 again | Still work | |
-| 11 | Under **Power**, choose another mode | Show the new mode and watts | See if PredatorSense shows the same |
+| 11 | Under **Power**, choose each mode, then **Custom** with your own watts. Play something heavy | **They may use** shows the new watts. **CPU and graphics use now** stays near them after a minute | Are the fans louder than before? The device uses the fans of its Manual mode with these |
 | 12 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
 | 13 | Look at **Windows → Windows services** | Show the list, with memory | |
 
@@ -42,3 +42,12 @@
 1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
 2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below, then delete the folder.
 3. Set the back buttons back in PredatorSense.
+
+## Power modes
+
+The modes are those of the Linux version: 12, 15, 20, 25 and 30 W (40 W while charging), or your own from 8 to 40 W, with short bursts up to 65 W. The watts go into the device's **Manual** mode, so PredatorSense shows Manual.
+
+- The app keeps your mode while it runs: after sleep, and when you plug in the charger.
+- If you choose a mode in PredatorSense, the app lets go and leaves that one.
+- **Exit Atlas Control** puts back the mode and the Manual watts from before. Ending it in Task Manager doesn't.
+- The device itself names 10 W as the lowest steady limit. 8 W was accepted by another project's test.

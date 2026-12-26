@@ -90,6 +90,17 @@ internal static class Ui
         return b;
     }
 
+    /// <summary>A slider with its name and value above it. Left and right on a controller move it.</summary>
+    public static (Control Row, Slider Slider, TextBlock Value, TextBlock Sub) Slide(string title, int min, int max, int step)
+    {
+        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, Tag = Nav, Margin = new(0, -6, 0, 0) };
+        Avalonia.Automation.AutomationProperties.SetName(slider, title);
+        var value = Text("", color: Dim);
+        var row = Row(title, "", value);
+        var sub = (TextBlock)((StackPanel)row.Children[0]).Children[1];
+        return (new StackPanel { Children = { row, slider } }, slider, value, sub);
+    }
+
     public static ToggleSwitch Switch(bool on, Action<bool> changed)
     {
         var s = new ToggleSwitch { IsChecked = on, OnContent = null, OffContent = null, Tag = Nav, MinWidth = 0 };

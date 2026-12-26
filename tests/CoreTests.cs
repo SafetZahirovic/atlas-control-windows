@@ -202,4 +202,95 @@ public class CoreTests
         Assert.True(PowerCommand.IsKnownBios("V1.05"));
         Assert.False(PowerCommand.IsKnownBios("V1.06"));
     }
+
+    [Fact]
+    public void Own_watts_keep_the_fields_we_do_not_know()
+    {
+        var now = Answer("00E00200FF0319001E002D00FFFFFFFFFFFFFFFFFFFFFFFFFF");
+        Assert.Equal("00A0020001030C001E000C00FFFFFFFFFFFFFFFFFFFFFFFFFF00", Convert.ToHexString(PowerCommand.Custom(now, 12, 12).Message(64), 0, 26));
+        Assert.Equal("00A00100010300", Convert.ToHexString(PowerCommand.UseCustom.Message(64), 0, 7));
+        foreach (var (a, b) in new[] { (7, 20), (41, 50), (20, 19), (20, 66) }) Assert.Throws<ArgumentOutOfRangeException>(() => PowerCommand.Custom(now, a, b));
+        // The answer for another mode, or a failed one, is never sent back
+        Assert.Throws<ArgumentException>(() => PowerCommand.Custom(Answer("00E00200FF0023002800410000"), 12, 12));
+    }
+
+    private sealed class FakeDevice : IPowerDevice
+    {
+        public PowerMode Mode = PowerMode.Balance;
+        public (int, int) Own = (25, 45);
+        public bool Charging { get; set; }
+        public bool Broken;
+        public int Changes;
+        public PowerValues? Read() => Broken ? null : new(Mode, Mode == PowerMode.Custom ? Own.Item1 : 35, Mode == PowerMode.Custom ? Own.Item2 : 65, 95, 3000, 3000, 60);
+        public (int Steady, int Short)? OwnLimits() => Broken ? null : Own;
+        public string? SetLimits(int steady, int brief) { Changes++; if (Broken) return "broken"; (Own, Mode) = ((steady, brief), PowerMode.Custom); return null; }
+        public string? SetMode(PowerMode mode) { Changes++; Mode = mode; return null; }
+    }
+
+    [Fact]
+    public void Power_keeper_keeps_the_mode_and_lets_go()
+    {
+        var (device, settings, saves, now) = (new FakeDevice(), new PowerSettings(), 0, new DateTime(2026, 1, 1));
+        var keeper = new PowerKeeper(device, settings, () => saves++, _ => { });
+        void Check(int seconds = 3) => keeper.Check(now = now.AddSeconds(seconds));
+
+        Check();
+        Assert.Equal(0, device.Changes);
+        Assert.Null(keeper.Choose(PowerChoice.Turbo, 15, 15));
+        Assert.Equal((PowerMode.Custom, (30, 30)), (device.Mode, device.Own));
+        Assert.Equal((PowerMode.Balance, 25, 45), (settings.StockMode, settings.StockSteady, settings.StockShort));
+        Check(); Check();
+        Assert.Equal(1, device.Changes);
+        // The charger gives Turbo more
+        device.Charging = true;
+        Check();
+        Assert.Equal((40, 40), device.Own);
+        // After sleep the device may have forgotten it
+        device.Mode = PowerMode.Balance;
+        Check(3600);
+        Assert.Equal(PowerMode.Custom, device.Mode);
+        // The device changes its mode by itself when the charger goes, also if Windows says so a moment later
+        Assert.Null(keeper.Choose(PowerChoice.Balanced, 15, 15));
+        Check();
+        device.Mode = PowerMode.Quiet;
+        Check();
+        device.Charging = false;
+        Check();
+        Assert.Equal((PowerMode.Custom, (20, 20)), (device.Mode, device.Own));
+        Check(20);
+        // PredatorSense chooses: leave it
+        var changes = device.Changes;
+        device.Mode = PowerMode.Quiet;
+        Check(); Check();
+        Assert.Equal((PowerChoice.None, changes, PowerMode.Quiet), (settings.Choice, device.Changes, device.Mode));
+        // After a restart of the app the saved mode comes back
+        settings.Choice = PowerChoice.Quiet;
+        new PowerKeeper(device, settings, () => { }, _ => { }).Check(now);
+        Assert.Equal((15, 15), device.Own);
+        Assert.Null(keeper.Release());
+        Assert.Equal((PowerMode.Balance, (25, 45), PowerChoice.None), (device.Mode, device.Own, settings.Choice));
+        Assert.Null(settings.StockMode);
+    }
+
+    [Fact]
+    public void Power_keeper_gives_up_when_the_device_refuses()
+    {
+        var (device, settings) = (new FakeDevice { Broken = true }, new PowerSettings());
+        var keeper = new PowerKeeper(device, settings, () => { }, _ => { });
+        Assert.NotNull(keeper.Choose(PowerChoice.Quiet, 15, 15));
+        Assert.Equal((0, PowerChoice.None), (device.Changes, settings.Choice));
+        Assert.NotNull(keeper.Choose(PowerChoice.Custom, 5, 5));
+    }
+
+    [Theory]
+    [InlineData(PowerChoice.UltraQuiet, 12, 12)]
+    [InlineData(PowerChoice.Quiet, 15, 15)]
+    [InlineData(PowerChoice.Balanced, 20, 20)]
+    [InlineData(PowerChoice.Performance, 25, 25)]
+    [InlineData(PowerChoice.Turbo, 30, 40)]
+    public void The_modes_are_those_of_the_Linux_version(PowerChoice choice, int battery, int charging)
+    {
+        Assert.Equal((battery, battery), PowerPlan.Watts(choice, false, 8, 8));
+        Assert.Equal((charging, charging), PowerPlan.Watts(choice, true, 8, 8));
+    }
 }

@@ -34,7 +34,8 @@ internal static unsafe class LimiterTry
             using (var p = Process.GetProcessesByName("RTSS").FirstOrDefault()) Say(p is not null, $"RTSS runs with {p?.WorkingSet64 / 1048576} MB, window: {p?.MainWindowHandle != 0}");
             var off = Rtss.Set(0, ref ours);
             var after = Frames(3);
-            Say(off is null && after > 60 && Process.GetProcessesByName("RTSS").Length == 0, $"limit off: {after:0} FPS, {off ?? "RTSS closed"}");
+            var left = Process.GetProcesses().Where(p => p.ProcessName.StartsWith("RTSS", StringComparison.OrdinalIgnoreCase) || p.ProcessName.StartsWith("EncoderServer", StringComparison.OrdinalIgnoreCase)).Select(p => p.ProcessName).ToList();
+            Say(off is null && after > 60 && left.Count == 0, $"limit off: {after:0} FPS, {off ?? "done"}, still running: {(left.Count == 0 ? "nothing" : string.Join(", ", left))}");
         }
         catch (Exception e) { Say(false, e.ToString()); }
         finally

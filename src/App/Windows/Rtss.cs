@@ -46,6 +46,7 @@ internal static unsafe class Rtss
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return $"RTSS doesn't answer: {e.Message}"; }
             if (fps == 0)
             {
+                // The limit is off already. When asked to close, RTSS only hides, so it is ended.
                 if (ours && Runs) { Tasks("/run", "/tn", Close); Wait(() => !Runs); }
                 ours = false;
                 return null;
@@ -177,7 +178,7 @@ internal static unsafe class Rtss
             // Its window would open over the game. Someone who already used RTSS keeps their choice.
             var config = Path.Combine(folder, "Config");
             if (!File.Exists(config)) File.WriteAllText(config, "[Settings]\r\nStartMinimized=1\r\n");
-            if (!Task(Start, FpsLimit.Task(user, Program!, "")) || !Task(Close, FpsLimit.Task(user, Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/IM RTSS.exe"))) return 7;
+            if (!Task(Start, FpsLimit.Task(user, Program!, "")) || !Task(Close, FpsLimit.Task(user, Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/F /T /IM RTSS.exe"))) return 7;
             using var key = Registry.LocalMachine.CreateSubKey(Notes);
             key.SetValue(Note, user);
             return 0;

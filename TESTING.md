@@ -6,7 +6,7 @@
 
 1. Unpack the whole ZIP, then start `AtlasControl.exe`. The app isn't signed, so Windows may warn about it. It asks for no administrator rights.
 2. Close other handheld tools, like Winhanced or Handheld Companion. Keep PredatorSense.
-3. Under **Controls**, turn on **M1 and M2 as shortcuts**. PredatorSense isn't needed for it.
+3. Under **Controls > M1 and M2**, turn on **Use them as shortcuts**. PredatorSense isn't needed for it.
 
 ## What to try
 
@@ -27,16 +27,16 @@
 | 13 | With **Cool** on, end Atlas Control in Task Manager | The fans go back within seconds | |
 | 14 | With **Cool** on, sleep and wake | Automatic while it sleeps, **Cool** again after | |
 | 15 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
-| 16 | Turn on **Controls → Use Atlas Control without it**, then do 1, 3, 6, 11 and 12 again | All work, and the normal controller too | Do the lights stay? |
+| 16 | Turn on **Controls → PredatorSense → Use Atlas Control without it**, then do 1, 3, 6, 11 and 12 again | All work, and the normal controller too | Do the lights stay? |
 | 17 | Restart | The app is there, and the power mode, charge limit, M1 and M2 are as before | |
 | 18 | Turn PredatorSense on again | It opens and works | |
 | 19 | Look at **Windows → Windows services** | Show the list, with memory | |
 
-**Controls → What the buttons send** shows right away what arrives.
+**App settings (Y) → What the buttons send** shows right away what arrives.
 
 ## Only one panel
 
-**Controls → Opens only Atlas Control** keeps PredatorSense closed when you press the Predator button. Windows asks for administrator rights.
+**Controls → PredatorSense → Predator button opens only Atlas Control** keeps PredatorSense closed when you press the Predator button. Windows asks for administrator rights.
 
 - Windows then runs a small helper from `C:\Program Files\AtlasControl` in place of Acer's launcher. The helper skips the short press, but only while Atlas Control runs. Everything else, like the left button, goes on to Acer's launcher.
 - Acer's files and services don't change, and PredatorSense still opens from the Start menu.
@@ -46,8 +46,8 @@
 ## When you are done
 
 1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
-2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below and choose **Remove** under Fans, then delete the folder.
-3. Before that, turn **M1 and M2 as shortcuts** off, and PredatorSense on, if you want them back.
+2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below and choose **Remove** next to **Fan control** in the app settings (Y), then delete the folder.
+3. Before that, turn **Use them as shortcuts** off, and PredatorSense on, if you want them back.
 
 ## Power modes
 
@@ -82,11 +82,11 @@ The device decides again:
 - when another program, like PredatorSense, chooses something else
 - after a crash of the service itself: Windows starts it again, and it first gives the fans back
 
-**Remove** deletes the service and its file.
+**App settings (Y) → Fan control → Remove** deletes the service and its file.
 
 ## Without PredatorSense
 
-**Controls → Use Atlas Control without it** asks for administrator rights, and then:
+**Controls → PredatorSense → Use Atlas Control without it** asks for administrator rights, and then:
 
 - writes down how each part was, stops it, and keeps it from starting: the services `AASHHSvc`, `AcerHandheld.Service`, `AcerLightingServiceHH`, `ALSSvc` and `AcerServiceSvc`, and the task `PredatorHandheldLauncher`
 - closes PredatorSense
@@ -140,7 +140,7 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 ## Keyboard keys and shortcuts
 
 - **Controls > Buttons**, a button, **Keyboard or mouse**: the controller sends that key itself, and the game doesn't get the button any more. It goes back by itself after 15 seconds unless you keep it.
-- **Controls > What M1 and M2 do**: alone, together, or with another button. The game gets nothing while M1 or M2 is held. This app sends the key, so it doesn't work in a program that runs as administrator.
+- **Controls > M1 and M2**: alone, together, or with another button. The game gets nothing while M1 or M2 is held. This app sends the key, so it doesn't work in a program that runs as administrator.
 
 | Try | Should happen |
 |---|---|

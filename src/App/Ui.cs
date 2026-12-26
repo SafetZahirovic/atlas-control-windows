@@ -74,6 +74,9 @@ internal static class Ui
         return g;
     }
 
+    /// <summary>The second line of a row.</summary>
+    public static TextBlock SubOf(Grid row) => (TextBlock)((StackPanel)row.Children[0]).Children[1];
+
     public static Button Button(string text, Action click, bool main = false)
     {
         var b = new Button { Content = text, MinHeight = 40, Padding = new(14, 0), Tag = Nav, CornerRadius = new(6), VerticalContentAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -82,35 +85,42 @@ internal static class Ui
         return b;
     }
 
-    /// <summary>Shows what is chosen, and opens a list under it.</summary>
-    /// <param name="note">One line under the list, for what the row has no room for.</param>
-    public static Button Drop(string title, IReadOnlyList<(int Value, string Name)> choices, int now, string shown, Action<int> chosen, string? note = null)
+    /// <summary>A few choices next to each other in one dark bar.</summary>
+    /// <param name="wide">Over the whole width, else as small as the names allow.</param>
+    public static Control Segment(string title, IEnumerable<(int Value, string Name)> choices, int now, Action<int> chosen, bool wide = false)
     {
-        Button b = null!;
-        b = Button("", () => Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<PanelView>(b)?.OpenMenu(b, choices, now, note, chosen));
-        var down = Icon("Down", 15);
-        down.VerticalAlignment = VerticalAlignment.Center;
-        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new TextBlock { Text = shown, VerticalAlignment = VerticalAlignment.Center }, down } };
-        Avalonia.Automation.AutomationProperties.SetName(b, title);
-        return b;
-    }
-
-    /// <summary>A few choices next to each other in one row.</summary>
-    public static Control Segment(string title, IEnumerable<(int Value, string Name)> choices, int now, Action<int> chosen)
-    {
-        var s = new StackPanel { Orientation = Orientation.Horizontal };
+        Panel s = wide ? new Avalonia.Controls.Primitives.UniformGrid { Rows = 1 } : new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (value, name) in choices)
         {
-            var b = Button(name, () => chosen(value), value == now);
-            (b.MinWidth, b.MinHeight, b.Padding, b.CornerRadius) = (64, 38, new(10, 0), new(5));
-            if (value != now) b.Background = Brushes.Transparent;
+            Button b = null!;
+            b = Button(name, () =>
+            {
+                foreach (var c in s.Children) c.Classes.Set("accent", c == b);
+                chosen(value);
+            }, value == now);
+            b.Classes.Add("flat");
+            (b.MinWidth, b.MinHeight, b.Padding, b.CornerRadius, b.HorizontalAlignment) = (wide ? 0 : 64, 38, new(wide ? 2 : 10, 0), new(5), HorizontalAlignment.Stretch);
             Avalonia.Automation.AutomationProperties.SetName(b, $"{title} {name}");
             s.Children.Add(b);
         }
-        return new Border { Background = Brush.Parse("#3D000000"), CornerRadius = new(7), Padding = new(3), Child = s };
+        return Bar(s);
     }
 
-    /// <summary>A whole row that opens something.</summary>
+    public static Border Bar(Control inside) => new() { Background = Brush.Parse("#3D000000"), CornerRadius = new(7), Padding = new(3), Child = inside };
+
+    /// <summary>A large choice, with a second line if there is one.</summary>
+    public static Button Tile(string title, string? sub, Action click)
+    {
+        var b = Button(title, click);
+        b.Classes.Add("tile");
+        (b.HorizontalAlignment, b.CornerRadius) = (HorizontalAlignment.Stretch, new(8));
+        if (sub is null) { b.Padding = new(2, 0); return b; }
+        b.Content = new StackPanel { Children = { new TextBlock { Text = title, FontWeight = FontWeight.SemiBold }, new TextBlock { Text = sub, FontSize = 12.5, FontWeight = FontWeight.Normal, Opacity = 0.8 } } };
+        (b.MinHeight, b.Padding, b.HorizontalContentAlignment) = (58, new(13, 0), HorizontalAlignment.Left);
+        return b;
+    }
+
+    /// <summary>A whole row that opens something.</summary>    /// <summary>A whole row that opens something.</summary>
     public static Button GoRow(string title, string? sub, Action click)
     {
         var b = new Button { Content = Row(title, sub, Icon("Go", 18)), Tag = Nav, Padding = new(14, 0), Margin = new(-14, 0), Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CornerRadius = new(8) };
@@ -121,11 +131,12 @@ internal static class Ui
     /// <summary>A slider with its name and value above it. Left and right on a controller move it.</summary>
     public static (Control Row, Slider Slider, TextBlock Value, TextBlock Sub) Slide(string title, int min, int max, int step)
     {
-        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, Tag = Nav, Margin = new(0, -6, 0, 0) };
+        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, Tag = Nav, Margin = new(0, -10, 0, -4) };
         Avalonia.Automation.AutomationProperties.SetName(slider, title);
         var value = Text("", color: Dim);
         var row = Row(title, "", value);
-        var sub = (TextBlock)((StackPanel)row.Children[0]).Children[1];
+        (row.MinHeight, row.Children[0].Margin, value.Margin, value.VerticalAlignment) = (0, new(0, 9, 0, 0), new(0, 9, 0, 0), VerticalAlignment.Top);
+        var sub = SubOf(row);
         return (new StackPanel { Children = { row, slider } }, slider, value, sub);
     }
 
@@ -135,4 +146,30 @@ internal static class Ui
         s.IsCheckedChanged += (_, _) => changed(s.IsChecked == true);
         return s;
     }
+}
+
+/// <summary>Shows what is chosen, and opens a list under it.</summary>
+internal sealed class Drop : Button
+{
+    private readonly TextBlock _shown = new() { VerticalAlignment = VerticalAlignment.Center };
+    private int _now;
+    protected override Type StyleKeyOverride => typeof(Button);
+
+    /// <param name="note">One line under the list, for what the row has no room for.</param>
+    public Drop(string title, IReadOnlyList<(int Value, string Name)> choices, int now, string shown, Action<int> chosen, string? note = null)
+    {
+        (MinHeight, Padding, Tag, CornerRadius, VerticalContentAlignment) = (40, new(14, 0), Ui.Nav, new(6), VerticalAlignment.Center);
+        var down = Ui.Icon("Down", 15);
+        down.VerticalAlignment = VerticalAlignment.Center;
+        Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _shown, down } };
+        Avalonia.Automation.AutomationProperties.SetName(this, title);
+        Set(now, shown);
+        Click += (_, _) => Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<PanelView>(this)?.OpenMenu(this, choices, _now, note, value =>
+        {
+            Set(value, choices.First(c => c.Value == value).Name);
+            chosen(value);
+        });
+    }
+
+    public void Set(int now, string shown) => (_now, _shown.Text) = (now, shown);
 }

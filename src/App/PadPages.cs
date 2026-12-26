@@ -62,7 +62,7 @@ internal sealed class PadPages(IMachine machine, Action<Action, Control> setPage
             return (Control)Ui.Row(PadPlan.Name(f), f is PadField.M1 or PadField.M2 && machine.PowerSettings.Shortcuts ? "Used for shortcuts now" : null, b);
         })));
         if (Now.Keys.Any(PadPlan.IsButton)) parts.Add(Ui.CardOf(Ui.Row("All buttons back", "As they were before this app", Ui.Button("Put back", () => Try(Without(PadPlan.IsButton))))));
-        parts.Add(Ui.Note("The controller does this by itself, so it works in every game. View, Menu, the Predator button and the button on the left can't be changed. M1 and M2 only work as buttons while they aren't used as shortcuts."));
+        parts.Add(Ui.Note("Works in every game. View, Menu, the Predator button and the button on the left can't be changed."));
         setPage(home, _page = Ui.Stack(parts));
     }
 
@@ -122,11 +122,14 @@ internal sealed class PadPages(IMachine machine, Action<Action, Control> setPage
     public async void Shortcuts()
     {
         var mode = await Task.Run(machine.BackKeys);
-        var parts = new List<Control> { head("What M1 and M2 do", "The game doesn't get the buttons you press with them") };
+        var parts = new List<Control> { head("M1 and M2", "The game doesn't get the buttons you press with them") };
         if (_wrong is not null) parts.Add(Warn($"Not changed: {_wrong}"));
         _wrong = null;
-        if (mode != BackKeyMode.Shortcuts)
-            parts.Add(Ui.CardOf(Ui.Row("M1 and M2 are buttons now", "These only work as shortcuts", Ui.Button("Turn on", async () => { _wrong = await Task.Run(() => machine.SetShortcuts(true)); Shortcuts(); }, true))));
+        var use = Ui.Switch(mode == BackKeyMode.Shortcuts, async on => { _wrong = await Task.Run(() => machine.SetShortcuts(on)); Shortcuts(); });
+        use.IsEnabled = mode is not null;
+        AutomationProperties.SetName(use, "M1 and M2 as shortcuts");
+        parts.Add(Ui.CardOf(Ui.Row("Use them as shortcuts", mode is null ? "The controller doesn't answer" : "Off gives them to the game as buttons", use)));
+        if (mode != BackKeyMode.Shortcuts) { setPage(home, _page = Ui.Stack(parts)); return; }
         Control Row(string combo)
         {
             var b = Ui.Button(BackCombos.NameOf(Does(combo)), () => PickAction(combo));
@@ -137,6 +140,7 @@ internal sealed class PadPages(IMachine machine, Action<Action, Control> setPage
         foreach (var m in new[] { "M1", "M2" }) parts.AddRange([Ui.Head($"{m} with another button"), Ui.CardOf(BackCombos.Names.Skip(3).Where(n => n.StartsWith(m)).Select(Row))]);
         if (machine.PowerSettings.ShortcutKeys.Count > 0) parts.Add(Ui.CardOf(Ui.Row("All as they were", null, Ui.Button("Put back", () => { machine.SetShortcutKeys([]); Shortcuts(); }))));
         if (machine.Acer is AcerState.On or AcerState.PartlyOff) parts.Add(Ui.Note("PredatorSense is on, and uses M1 and M2 with the D-pad, A, B, X and Y too. Then both things happen."));
+        parts.AddRange([Ui.Head("In desktop mode"), Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. X: keyboard. Y: Start menu. LB and RB: change tab.")]);
         parts.Add(Ui.Note("M1 or M2 alone counts when you let go. Keys go to the game or program in front, not into this panel."));
         setPage(home, _page = Ui.Stack(parts));
     }

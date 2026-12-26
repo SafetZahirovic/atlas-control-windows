@@ -68,7 +68,7 @@ internal sealed class GraphicsTab
         var where = game is null || staysOut is null ? "For all games" : Games.Protected(game) ? $"Not in {game.Name}, because of anti-cheat" : staysOut.Value ? $"Off in {game.Name}" : "For all games";
         var rows = new List<Control>
         {
-            Ui.Row("FPS limit", where, Ui.Drop("FPS limit", [.. FpsLimit.Quick.Select(f => (f, Fps(f))), (Another, "Another number")], own ? Another : now, Fps(now), fps =>
+            Ui.Row("FPS limit", where, new Drop("FPS limit", [.. FpsLimit.Quick.Select(f => (f, Fps(f))), (Another, "Another number")], own ? Another : now, Fps(now), fps =>
             {
                 _later.Stop();
                 _own = fps == Another;
@@ -148,18 +148,18 @@ internal sealed class GraphicsTab
             yield return Ui.CardOf(Ui.Row($"Own settings for {game}", v.Own is not null ? "Intel changes now count for this game only" : "Now the same as all games", own));
         }
 
-        Control Line(GraphicsField f, string title, string? sub, Control right)
+        Grid Line(GraphicsField f, string title, string? sub, Control right)
         {
             var miss = GraphicsRules.Misses(f, v);
             var row = Ui.Row(title, miss ? $"Not in {GraphicsRules.Names(v.GameDraws)} games" : sub, right);
-            if (miss) ((TextBlock)((StackPanel)row.Children[0]).Children[1]).Foreground = Ui.Warn;
+            if (miss) Ui.SubOf(row).Foreground = Ui.Warn;
             return row;
         }
-        Button Drop(GraphicsField f, string title, IEnumerable<(int Value, string Name)> choices, string? note = null)
+        Drop List(GraphicsField f, string title, IEnumerable<(int Value, string Name)> choices, string? note = null)
         {
             var (now, list) = (v.Now(f), choices.ToList());
             // Another app can choose what isn't offered here.
-            return Ui.Drop(title, list, now, list.FirstOrDefault(c => c.Value == now).Name ?? "Automatic", value => _ = Do(() => _machine.SetGraphics(f, value)), note);
+            return new Drop(title, list, now, list.FirstOrDefault(c => c.Value == now).Name ?? "Automatic", value => _ = Do(() => _machine.SetGraphics(f, value)), note);
         }
 
         var rows = new List<Control>();
@@ -167,15 +167,15 @@ internal sealed class GraphicsTab
         if (v.Has(GraphicsField.FrameGeneration))
         {
             // The driver only takes this for one game at a time.
-            var drop = Drop(GraphicsField.FrameGeneration, "XeSS frame generation", GraphicsRules.Generation, "Counts after the game restarts.");
+            var drop = List(GraphicsField.FrameGeneration, "XeSS frame generation", GraphicsRules.Generation, "Counts after the game restarts.");
             drop.IsEnabled = v.Own is not null;
             rows.Add(Line(GraphicsField.FrameGeneration, "XeSS frame generation", v.Own is null ? "Needs own settings for a game" : "Only in games that have it", drop));
         }
-        if (v.Has(GraphicsField.FrameSync)) rows.Add(Line(GraphicsField.FrameSync, "Frame sync", null, Drop(GraphicsField.FrameSync, "Frame sync", GraphicsRules.Syncs.Where(s => (v.Syncs & s.Value) != 0), "Smooth hides torn pictures without VSync's delay.")));
-        if (v.Has(GraphicsField.Endurance)) rows.Add(Line(GraphicsField.Endurance, "Endurance Gaming", "Saves battery, only without charger", Drop(GraphicsField.Endurance, "Endurance Gaming", GraphicsRules.Endurance, "Counts after the game restarts.")));
+        if (v.Has(GraphicsField.FrameSync)) rows.Add(Line(GraphicsField.FrameSync, "Frame sync", null, List(GraphicsField.FrameSync, "Frame sync", GraphicsRules.Syncs.Where(s => (v.Syncs & s.Value) != 0), "Smooth hides torn pictures without VSync's delay.")));
+        if (v.Has(GraphicsField.Endurance)) rows.Add(Line(GraphicsField.Endurance, "Endurance Gaming", "Saves battery, only without charger", List(GraphicsField.Endurance, "Endurance Gaming", GraphicsRules.Endurance, "Counts after the game restarts.")));
         if (rows.Count > 0) { yield return Ui.Head("Intel graphics"); yield return Ui.CardOf(rows); }
         if (v.Has(GraphicsField.Sharpness) && v.MostSharp > 0)
-            yield return Ui.CardOf(Ui.Row("Sharpness", "For the whole screen", Drop(GraphicsField.Sharpness, "Sharpness", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")))));
+            yield return Ui.CardOf(Ui.Row("Sharpness", "For the whole screen", List(GraphicsField.Sharpness, "Sharpness", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")))));
     }
 }
 

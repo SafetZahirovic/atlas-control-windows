@@ -30,6 +30,9 @@ public sealed class App : Application
         styles.Add(Make(x => x.OfType<Button>().Class("tab"), new(Button.BackgroundProperty, Brushes.Transparent), new(content, Ui.Dim), new(Button.PaddingProperty, new Thickness(0, 7, 0, 9)), new(Button.CornerRadiusProperty, new CornerRadius(0)), new(Button.BorderThicknessProperty, new Thickness(0, 0, 0, 3)), new(Button.BorderBrushProperty, Brushes.Transparent)));
         styles.Add(Make(x => x.OfType<Button>().Class("tab").Class("on"), new(content, Brushes.White), new(Button.BorderBrushProperty, Ui.Accent), new(Button.FontWeightProperty, FontWeight.SemiBold)));
         styles.Add(Make(x => x.OfType<Button>().Class("accent"), new(content, Ui.OnAccent), new(Button.FontWeightProperty, FontWeight.SemiBold)));
+        // Only while they aren't chosen, so the chosen one gets the accent colour.
+        styles.Add(Make(x => x.OfType<Button>().Class("tile").Not(y => y.Class("accent")), new(Button.BackgroundProperty, Ui.Card), new(Button.BorderBrushProperty, Ui.Line), new(Button.BorderThicknessProperty, new Thickness(1))));
+        styles.Add(Make(x => x.OfType<Button>().Class("flat").Not(y => y.Class("accent")), new Setter(Button.BackgroundProperty, Brushes.Transparent)));
         // PanelView draws its own frame around the chosen item.
         styles.Add(Make(x => x.Is<Control>(), new Setter(Control.FocusAdornerProperty, null)));
     }

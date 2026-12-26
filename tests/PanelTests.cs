@@ -126,7 +126,13 @@ public class PanelTests
         view.Show("Controls");
         await Settle();
         await Settle(200);
+        // The last row opens PredatorSense's own page.
         for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(30); }
+        view.Press(Pad.A);
+        await Settle(100);
+        Assert.True(view.HasPage);
+        view.Press(Pad.Down);
+        await Settle(30);
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -186,8 +192,12 @@ public class PanelTests
             // The first one below is for the fans, and the next one for the battery.
             view.Press(Pad.Down); await Settle(50);
             view.Press(Pad.Down); await Settle(50);
-            for (var i = 0; i < 3; i++) view.Press(Pad.Left);
+            view.Press(Pad.A); await Settle(100);
+            Picture(window, "Power-list");
+            for (var i = 0; i < 3; i++) { view.Press(Pad.Up); await Settle(30); }
+            view.Press(Pad.A);
             await Next("80 %");
+            Assert.Contains("Starts again below 75 %", AllText(view));
             await Settle(1300);
             Assert.Equal(6, machine.Asked.Count);
         }, machine);
@@ -202,7 +212,12 @@ public class PanelTests
             bool? asked = null;
             view.FanControlAsked += on => asked = on;
             Button Find(string text) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Equals(b.Content, text));
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Choose(string name) { Named("Fans").Focus(); view.Press(Pad.A); await Settle(60); Named($"Fans {name}").Focus(); view.Press(Pad.A); await Settle(60); }
             async Task Press(string text) { Find(text).Focus(); await Settle(30); view.Press(Pad.A); await Settle(60); }
+            view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith("Fans")).Focus();
+            view.Press(Pad.A);
+            await Settle(100);
             Assert.Contains("changes nothing but the speed of the two fans", AllText(view));
             await Press("Turn on");
             Picture(window, "Fans-off");
@@ -212,10 +227,10 @@ public class PanelTests
             machine.FanControl = true;
             view.Show("Power");
             await Settle(200);
-            await Press("Cool");
+            await Choose("Cool");
             Assert.Equal("Cool 35/50/75/100", machine.Asked[^1]);
             Assert.Contains("% at 61 °C", AllText(view));
-            await Press("Own");
+            await Choose("Own");
             Picture(window, "Fans-own");
             // The points after it go up too
             view.Press(Pad.Down); await Settle(50);
@@ -236,12 +251,16 @@ public class PanelTests
             view.AcerAsked += on => asked = on;
             ToggleSwitch Find(string name) => view.GetVisualDescendants().OfType<Grid>().Where(g => g.IsEffectivelyVisible && AllText(g).StartsWith(name)).SelectMany(g => g.GetVisualDescendants().OfType<ToggleSwitch>()).First();
             async Task Press(string name) { Find(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(120); }
+            async Task Open(string name) { await Settle(50); view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith(name)).Focus(); view.Press(Pad.A); await Settle(120); }
             view.Show("Controls");
             await Settle(200);
             Assert.Empty(machine.Asked);
-            await Press("M1 and M2");
+            await Open("M1 and M2");
+            await Press("Use them as shortcuts");
             Assert.Equal(["Shortcuts True"], machine.Asked);
-            Assert.True(Find("M1 and M2").IsChecked);
+            Assert.True(Find("Use them as shortcuts").IsChecked);
+            view.Show("Controls");
+            await Open("PredatorSense");
             Assert.Contains("Nothing is removed", AllText(view));
             await Press("Use Atlas Control without it");
             Picture(window, "Predator");
@@ -249,6 +268,8 @@ public class PanelTests
             machine.Acer = AcerState.Off;
             view.Show("Controls");
             await Settle(200);
+            Assert.Contains("Turned off", AllText(view));
+            await Open("PredatorSense");
             Assert.True(Find("Use Atlas Control without it").IsChecked);
             await Press("Use Atlas Control without it");
             Assert.True(asked);
@@ -358,11 +379,14 @@ public class PanelTests
             async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
             view.Show("Controls");
             await Settle(100);
-            await Press("What M1 and M2 do");
+            await Press("M1 and M2");
+            Assert.DoesNotContain("M1 + RB", AllText(view));
+            view.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.IsEffectivelyVisible).Focus();
+            view.Press(Pad.A);
+            await Settle(300);
             Picture(window, "Keys-list");
-            await Press("Turn on");
             Assert.Equal(["Shortcuts True"], machine.Asked);
-            Assert.DoesNotContain("are buttons now", AllText(view));
+            Assert.Contains("M1 + RB", AllText(view));
             await Press("M2 does");
             await Press("Keyboard key");
             Picture(window, "Keys-pick");
@@ -438,13 +462,16 @@ public class PanelTests
             await Settle(400);
             await Press("Overlay 3");
             Picture(window, "Overlay-tab");
+            await Press("Place");
             await Press("Place Top right");
             view.GetVisualDescendants().OfType<Slider>().First().Focus();
             view.Press(Pad.Right);
             await Settle(100);
             Assert.Equal(["Overlay 3 TopLeft 100 60 True", "Overlay 3 TopRight 100 60 True", "Overlay 3 TopRight 110 60 True"], machine.Asked);
             Assert.Equal(3, changed);
-            await Press("Line 120");
+            await Press("Smooth line");
+            Picture(window, "Overlay-list");
+            await Press("Smooth line 120 a second");
             Assert.Equal(120, machine.PowerSettings.Overlay.Smooth);
             Assert.DoesNotContain("Count frames", AllText(view));
             machine.FrameRight = FrameRight.No;

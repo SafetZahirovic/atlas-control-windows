@@ -30,12 +30,10 @@ internal static class LightsTab
         var wrong = Ui.Note("");
         wrong.Foreground = Ui.Warn;
         wrong.IsVisible = false;
-        var acer = Ui.Note("PredatorSense is on, and can change the lights too.");
-        acer.IsVisible = machine.Acer == AcerState.On;
         var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
 
         var effects = new UniformGrid { Columns = 3, ColumnSpacing = 6, RowSpacing = 6 };
-        var parts = new UniformGrid { Rows = 1, ColumnSpacing = 6 };
+        var parts = new UniformGrid { Rows = 1 };
         var quick = new UniformGrid { Rows = 1, ColumnSpacing = 4 };
         var sample = new Border { Width = 44, Height = 26, CornerRadius = new(6), BorderBrush = Ui.Line, BorderThickness = new(1) };
         var colour = Ui.Slide("Colour", 0, 355, 5);
@@ -58,8 +56,9 @@ internal static class LightsTab
             part = s.EachRing ? Part.Left : Part.Rings;
             Changed();
         };
-        foreach (var e in Effects) effects.Children.Add(Wide(Ui.Button(e.Name, () => { s.Effect = e.Effect; Changed(); })));
+        foreach (var e in Effects) effects.Children.Add(Ui.Tile(e.Name, null, () => { s.Effect = e.Effect; Changed(); }));
         foreach (var p in Enum.GetValues<Part>()) parts.Children.Add(Wide(Ui.Button(p switch { Part.Second => "Second", Part.Back => "Back", _ => p.ToString() }, () => { part = p; Fill(); })));
+        foreach (var p in parts.Children) p.Classes.Add("flat");
         foreach (var q in Quick)
         {
             var b = Wide(Ui.Button("", () => { Put(q.Colour); (hue, strength) = Rgb.Read(q.Colour)!.Value.Place(); Changed(); }));
@@ -74,13 +73,12 @@ internal static class LightsTab
         back.Slider.ValueChanged += (_, e) => { if (filling) return; s.LogoBrightness = (int)e.NewValue; Changed(); };
         later.Tick += async (_, _) => { later.Stop(); await Send(); };
 
-        colours.Children.AddRange([Ui.Head("Colour"), parts, quick, Ui.CardOf(Ui.Row("Chosen colour", null, sample), colour.Row, strong.Row), eachCard]);
+        colours.Children.AddRange([Ui.Head("Colour"), Ui.Bar(parts), quick, Ui.CardOf(Ui.Row("Chosen colour", null, sample), colour.Row, strong.Row), eachCard]);
         bright.Children.AddRange([Ui.Head("Brightness"), Ui.CardOf(rings.Row, back.Row)]);
-        own.Children.AddRange([Ui.Head("Effect"), effects, bright, speedCard, colours]);
+        own.Children.AddRange([effects, bright, speedCard, colours]);
         var on = Ui.Switch(s.Enabled, x => { s.Enabled = x; Changed(); });
         Fill();
-        return Ui.Stack(Ui.CardOf(Ui.Row("Own lights", "Off puts the rings back as they were", on)), wrong, acer, own,
-            Ui.Note("The controller plays the effects by itself, so they use no power from the processor. The back light joins in where it can, and is steady otherwise."));
+        return Ui.Stack(Ui.CardOf(Ui.Row("Own lights", machine.Acer == AcerState.On ? "PredatorSense is on, and can change them too" : "Off puts the rings back as they were", on)), wrong, own);
 
         static Button Wide(Button b) { (b.HorizontalAlignment, b.HorizontalContentAlignment, b.Padding) = (HorizontalAlignment.Stretch, HorizontalAlignment.Center, new(2, 0)); return b; }
 

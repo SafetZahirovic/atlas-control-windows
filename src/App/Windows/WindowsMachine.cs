@@ -198,7 +198,7 @@ internal sealed partial class WindowsMachine : IMachine
     private OverlayReader? _overlay;
     public OverlayValues ReadOverlay(int level, bool preview)
     {
-        _overlay ??= new(Power, Screen);
+        _overlay ??= new(Power, Screen, levelFor: game => PowerSettings.Overlay.LevelFor(game));
         _overlay.AlwaysOn = !PowerSettings.Overlay.OnlyInGames;
         return _overlay.Read(level, preview);
     }
@@ -227,7 +227,7 @@ internal sealed partial class WindowsMachine : IMachine
     public string? SetAcer(bool on)
     {
         if (NotAllowed is { } not) return not;
-        var (choice, steady, brief) = (PowerSettings.Choice, PowerSettings.Steady, PowerSettings.Short);
+        var (choice, steady, brief) = (PowerSettings.Active, PowerSettings.Steady, PowerSettings.Short);
         if (AcerSoftware.Ask(on) is { } wrong) return wrong;
         if (!on)
         {
@@ -567,6 +567,13 @@ internal sealed partial class WindowsMachine : IMachine
         Settings.Save(PowerSettings);
         return null;
     });
+
+    public void SetDocked(PowerChoice choice)
+    {
+        PowerSettings.Docked = choice;
+        Settings.Save(PowerSettings);
+        Log.Add($"Power mode with a TV or monitor: {choice}");
+    }
 
     /// <summary>Windows forgets the picture with a restart. Another screen gets its own colours back.</summary>
     private void KeepPicture()

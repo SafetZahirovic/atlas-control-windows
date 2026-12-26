@@ -87,12 +87,13 @@ public sealed class Controller(IMachine machine, Action exit)
     private void NextOverlay()
     {
         var s = machine.PowerSettings.Overlay.Copy();
-        s.Level = (s.Level + 1) % 5;
-        if (s.Level > 0) s.Last = s.Level;
+        var game = _overlay.Game;
+        var level = (s.LevelFor(game) + 1) % 5;
+        s.SetLevel(game, level);
         machine.SetOverlay(s);
         _overlay.Apply();
         // Nothing else would show that it worked.
-        if (s.Level == 0 || !_overlay.IsVisible) Toast.Show(s.Level == 0 ? "The overlay is off" : $"Overlay level {s.Level}", s.Level == 0 ? "M1 + LB turns it on" : "It shows in games");
+        if (level == 0 || !_overlay.IsVisible) Toast.Show(level == 0 ? "The overlay is off" : $"Overlay level {level}", level == 0 ? "M1 + LB turns it on" : "It shows in games");
         if (_open && _view!.Tab == "Overlay") _view.Show("Overlay");
     }
 

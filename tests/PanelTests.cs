@@ -718,6 +718,7 @@ public class PanelTests
         public bool? CpuBoost => _m.CpuBoost;
         public string? SetCpuBoost(bool on) { Asked.Add($"Boost {on}"); return _m.SetCpuBoost(on); }
         public string? SetPicture(PictureLook look) { Asked.Add($"Picture {look}"); return _m.SetPicture(look); }
+        public void SetDocked(PowerChoice choice) { Asked.Add($"Docked {choice}"); _m.SetDocked(choice); }
         public string? BackToStock() { Asked.Add("Stock"); return null; }
         public string ToggleKeyboard() => "";
         public void OpenSettings(string page) { }
@@ -833,6 +834,29 @@ public class PanelTests
     }
 
     [Fact]
+    public Task Overlay_level_can_be_different_for_one_game()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(200); }
+            OverlaySettings Now() => machine.PowerSettings.Overlay;
+            view.Show("Overlay"); await Settle(300);
+            await Press("Overlay 2");
+            Assert.DoesNotContain("Own level", AllText(view));
+            machine.Game = new("Example game", false, false, null);
+            await Settle(1400);
+            await Press("Own level");
+            await Press("Overlay 4");
+            Picture(window, "Overlay-own");
+            Assert.True(Now().Level == 2 && Now().LevelFor("Example game") == 4 && Now().LevelFor("Another") == 2);
+            await Press("Own level");
+            Assert.True(Now().Games.Count == 0 && Named("Overlay 2").Classes.Contains("accent"));
+        }, machine);
+    }
+
+    [Fact]
     public Task Boost_picture_edges_and_stock_can_be_reached()
     {
         var machine = new CountingMachine();
@@ -846,10 +870,15 @@ public class PanelTests
             view.Show("Screen"); await Settle(400);
             await Press("Picture preset"); await Press("Picture preset Warm");
             Picture(window, "Screen-picture");
+            Assert.False(Named("Power when docked").IsEnabled);
+            machine.PowerSettings.Choice = PowerChoice.Balanced;
+            view.Show("Screen"); await Settle(400);
+            await Press("Power when docked"); await Press("Power when docked Turbo");
+            Picture(window, "Screen-docked");
             view.Show("Graphics"); await Settle(400);
             await Press("Smooth edges"); await Press("Smooth edges Instead of MSAA");
             Picture(window, "Graphics-edges");
-            Assert.Equal(["Boost False", "Picture Warm", "Edges 1"], machine.Asked);
+            Assert.Equal(["Boost False", "Picture Warm", "Docked Turbo", "Edges 1"], machine.Asked);
             var stock = 0;
             view.StockAsked += () => stock++;
             view.Press(Pad.Y); await Settle(200);

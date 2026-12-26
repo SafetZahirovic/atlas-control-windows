@@ -24,6 +24,11 @@ public static class PowerPlan
 public sealed class PowerSettings
 {
     public PowerChoice Choice { get; set; }
+    /// <summary>The mode while a TV or monitor is connected. None is the same as without it.</summary>
+    public PowerChoice Docked { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsDocked { get; set; }
+    /// <summary>The mode that counts now.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public PowerChoice Active => Choice != PowerChoice.None && IsDocked && Docked != PowerChoice.None ? Docked : Choice;
     public int Steady { get; set; } = 15;
     public int Short { get; set; } = 15;
     public FanChoice Fans { get; set; }
@@ -69,6 +74,8 @@ public interface IPowerDevice
     PowerValues? Read();
     (int Steady, int Short)? OwnLimits();
     bool Charging { get; }
+    /// <summary>If a TV or monitor is connected.</summary>
+    bool Docked => false;
     string? SetLimits(int steady, int brief);
     string? SetMode(PowerMode mode);
 }
@@ -98,7 +105,9 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
                 save();
             }
             if (Set(PowerPlan.Watts(choice, device.Charging, steady, brief)) is { } wrong) return wrong;
-            (settings.Choice, settings.Steady, settings.Short) = (choice, steady, brief);
+            // A mode chosen at the TV stays there, if the TV has its own.
+            if (settings.Active != settings.Choice) settings.Docked = choice; else settings.Choice = choice;
+            (settings.Steady, settings.Short) = (steady, brief);
             save();
             log($"Power mode chosen: {choice}");
             return null;
@@ -122,12 +131,13 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
             var woke = _last is { } last && now - last > TimeSpan.FromSeconds(30);
             _last = now;
             var charging = device.Charging;
+            settings.IsDocked = device.Docked;
             if (_charging is { } before && before != charging) _plugged = now;
             _charging = charging;
             if (settings.Choice == PowerChoice.None) return;
             if (woke) (_set, _failed) = (null, 0);
             if (_failed >= 5) return;
-            var wanted = PowerPlan.Watts(settings.Choice, charging, settings.Steady, settings.Short);
+            var wanted = PowerPlan.Watts(settings.Active, charging, settings.Steady, settings.Short);
             if (device.Read() is not { Mode: not null } values) return;
             var there = values.Mode == PowerMode.Custom && values.SteadyWatts == wanted.Steady && values.ShortWatts == wanted.Short;
             if (there) { (_set, _doubt) = (wanted, false); return; }
@@ -144,7 +154,7 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
                 save();
                 return;
             }
-            log($"Power mode {settings.Choice} set again: {Set(wanted) ?? "done"}");
+            log($"Power mode {settings.Active} set again: {Set(wanted) ?? "done"}");
         }
     }
 

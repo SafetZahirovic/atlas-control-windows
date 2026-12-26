@@ -5,7 +5,7 @@ using AtlasControl.Core;
 namespace AtlasControl.Windows;
 
 /// <summary>Reads what the overlay shows, and only what its level needs. Changes nothing.</summary>
-internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> screen, string traceName = FrameTrace.Usual) : IDisposable
+internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> screen, string traceName = FrameTrace.Usual, Func<string?, int>? levelFor = null) : IDisposable
 {
     private readonly Lock _lock = new();
     private volatile FrameTrace? _trace;
@@ -14,6 +14,7 @@ internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> 
     private bool _noTrace, _noGpu;
     private long _lastGame, _lastNet;
     private (int Id, bool Game) _front;
+    private (int Id, string? Name) _name;
     private int _game;
     private (long Idle, long Busy)[]? _cores;
     private (long Down, long Up)? _net;
@@ -41,11 +42,14 @@ internal sealed class OverlayReader(Func<PowerValues?> power, Func<ScreenInfo?> 
                 if (now - _lastGame > 30000) Stop();
                 return new();
             }
+            if (_name.Id != id) _name = (id, game ? GamePause.PathOf(id) is { } path ? Games.Name(path) : null : null);
+            // This game has a level of its own, and that is off or not known here yet.
+            if ((levelFor?.Invoke(_name.Name) ?? level) == 0 && !preview) { Stop(); return new() { InGame = game, Game = _name.Name }; }
             if (_trace is null && !_noTrace)
                 try { _trace = new(traceName); Log.Add("Overlay: counting frames"); }
                 catch (Exception e) { _noTrace = true; Log.Add($"Overlay can't count frames: {e.Message}"); }
             _counted = id;
-            var v = new OverlayValues { InGame = game, Frames = Frames() };
+            var v = new OverlayValues { InGame = game, Game = _name.Name, Frames = Frames() };
             if (level < 2) return v;
 
             _counters ??= new(@"\Energy Meter(RAPL_Package0_PKG)\Power", @"\Energy Meter(RAPL_Package0_PP0)\Power", @"\GPU Adapter Memory(*)\Shared Usage", @"\GPU Adapter Memory(*)\Dedicated Usage", @"\Processor Information(_Total)\% Processor Performance", @"\Processor Information(_Total)\Processor Frequency");

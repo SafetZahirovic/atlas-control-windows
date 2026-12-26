@@ -135,6 +135,15 @@ internal sealed class ScreenTab
             var look = (int)_machine.PowerSettings.Picture;
             parts.Add(Ui.CardOf(Ui.Row("Picture preset", "For the built-in screen", new Drop("Picture preset", PictureLooks.Names, look, PictureLooks.Names[look].Name, to => _ = Do(() => _machine.SetPicture((PictureLook)to)), "Not used in HDR, and some games set their own."))));
         }
+        if (_machine.Info.IsAtlas8)
+        {
+            parts.Add(Ui.Head("TV or monitor"));
+            var p = _machine.PowerSettings;
+            (int, string)[] modes = [(0, "Same as now"), (1, "Ultra quiet"), (2, "Quiet"), (3, "Balanced"), (4, "Performance"), (5, "Turbo"), (6, "Custom")];
+            var docked = new Drop("Power when docked", modes, (int)p.Docked, modes[(int)p.Docked].Item2, to => _machine.SetDocked((PowerChoice)to));
+            docked.IsEnabled = p.Choice != PowerChoice.None;
+            parts.Add(Ui.CardOf(Ui.Row("Power when docked", p.Choice == PowerChoice.None ? "Choose a power mode first" : p.IsDocked ? "Connected now" : "None connected now", docked)));
+        }
         parts.Add(Ui.Head("Opens in Windows"));
         parts.Add(Ui.CardOf(_settings("Size of text and apps", _machine.Screen() is { } size ? $"Now {size.ScalePercent} %" : null, "display"), _settings("Night light", null, "nightlight"), _settings("HDR", null, "display-hdr")));
         _page.Children.Clear();

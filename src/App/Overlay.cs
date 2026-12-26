@@ -23,18 +23,21 @@ internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
     public OverlayView? View => _view;
 
     private OverlaySettings Now => machine.PowerSettings.Overlay;
+    /// <summary>The game in front, or the last one while the panel is over it.</summary>
+    public string? Game => _values.Game ?? (_panelOpen ? machine.Game?.Name : null);
+    private int Level => Now.LevelFor(Game);
 
     /// <summary>After the start, and after a setting changed.</summary>
     public async void Apply()
     {
         Show();
-        if (_running || Now.Level == 0) return;
+        if (_running || !Now.Needed) return;
         _running = true;
         var frames = Frames();
         var wrong = "";
-        while (Now.Level > 0)
+        while (Now.Needed)
         {
-            var (level, next) = (Now.Level, Environment.TickCount64 + 500);
+            var (level, next) = (Level, Environment.TickCount64 + 500);
             try { _values = await Task.Run(() => machine.ReadOverlay(level, _preview)); }
             catch (Exception e) { if (e.Message != wrong) Log.Add($"Overlay: {wrong = e.Message}"); }
             Show();
@@ -45,26 +48,27 @@ internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
         await Task.Run(machine.StopOverlay);
         _running = false;
         // It can be turned on again while it was stopping.
-        if (Now.Level > 0) Apply(); else Show();
+        if (Now.Needed) Apply(); else Show();
     }
 
     /// <summary>Frames are read much more often than the rest, for a line that moves smoothly.</summary>
     private async Task Frames()
     {
-        for (var turn = 0; Now.Level > 0; turn++)
+        for (var turn = 0; Now.Needed; turn++)
         {
-            await Task.Delay(Now.Level == 1 ? 250 : 50);
+            await Task.Delay(Level == 1 ? 250 : 50);
             if (!IsVisible) { await Task.Delay(200); continue; }
             var now = await Task.Run(machine.ReadFrames);
             _values = _values with { Frames = now };
             _window?.Frames(now?.At ?? []);
-            if (Now.Level == 1 || turn % 5 == 0) Show();
+            if (Level == 1 || turn % 5 == 0) Show();
         }
     }
 
     private void Show()
     {
         var s = Now;
+        if (Level != s.Level) { s = s.Copy(); s.Level = Level; }
         if (s.Level == 0 || !(_values.InGame || !s.OnlyInGames || _preview) || !OperatingSystem.IsWindows() || screens()?.Primary is not { } screen) { _window?.Hide(); return; }
         _window ??= new();
         _window.Rate = s.Smooth;

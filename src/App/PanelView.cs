@@ -358,7 +358,7 @@ public sealed class PanelView : UserControl
             (PowerChoice.UltraQuiet, "Ultra quiet", "12 W"), (PowerChoice.Quiet, "Quiet", "15 W"), (PowerChoice.Balanced, "Balanced", "20 W"),
             (PowerChoice.Performance, "Performance", "25 W"), (PowerChoice.Turbo, "Turbo", "30 to 40 W"), (PowerChoice.Custom, "Custom", "Your own")
         ];
-        var (choice, steady, brief) = (saved.Choice, saved.Steady, saved.Short);
+        var (choice, steady, brief) = (saved.Active, saved.Steady, saved.Short);
         int? charge = null;
         bool filling = false, first = true;
         // Moving a slider becomes one change, half a second after the last step.
@@ -412,7 +412,7 @@ public sealed class PanelView : UserControl
         {
             var p = _power;
             // While nothing is on its way, show what is really kept.
-            if (_changes == 0 && !limitsLater.IsEnabled) (choice, steady, brief) = (saved.Choice, saved.Steady, saved.Short);
+            if (_changes == 0 && !limitsLater.IsEnabled) (choice, steady, brief) = (saved.Active, saved.Steady, saved.Short);
             filling = true;
             for (var i = 0; i < modes.Length; i++) { pick.Children[i].Classes.Set("accent", choice == modes[i].Choice); pick.Children[i].IsEnabled = p?.Mode is not null; }
             other.IsVisible = choice == PowerChoice.None && p?.Mode is not null;
@@ -642,8 +642,10 @@ public sealed class PanelView : UserControl
 
     private Control Overlay()
     {
-        _refresh = null;
-        return OverlayTab.Build(_machine, () => OverlayChanged?.Invoke(), on => FrameRightAsked?.Invoke(on));
+        var game = _machine.Game?.Name;
+        // The game is found a moment after the panel opens.
+        _refresh = () => { if (_machine.Game?.Name != game) Show("Overlay"); };
+        return OverlayTab.Build(_machine, () => OverlayChanged?.Invoke(), on => FrameRightAsked?.Invoke(on), () => Show("Overlay"));
     }
 
     private PadPages? _pad;

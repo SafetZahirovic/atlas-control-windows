@@ -122,6 +122,8 @@ public interface IMachine
     bool? CpuBoost { get; }
     string? SetCpuBoost(bool on);
     string? SetPicture(PictureLook look);
+    /// <summary>The power mode while a TV or monitor is connected. None is the same as without it.</summary>
+    void SetDocked(PowerChoice choice);
     /// <summary>Undoes what this app changed.</summary>
     string? BackToStock();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
@@ -260,6 +262,7 @@ public sealed class ExampleMachine : IMachine
     public string? SetCpuBoost(bool on) { CpuBoost = on; return null; }
     public string? SetPicture(PictureLook look) { PowerSettings.Picture = look; return null; }
     public string? BackToStock() => null;
+    public void SetDocked(PowerChoice choice) => PowerSettings.Docked = choice;
     public List<ServiceRow> Services() => Core.Services.Rows(
         Core.Services.Notes.Values.Select((n, i) => new RunningService(n.Id, n.Name, i % 4 == 3 ? 0 : (uint)(100 + i / 2), i % 4 != 3))
             .Append(new RunningService("SomeService", "Some other service", 900, true)).ToList(), pid => pid % 37 + 2.5, id => _off.Contains(id) ? 4 : 2, _off.Contains);

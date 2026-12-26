@@ -68,6 +68,7 @@ internal sealed class PowerController : IPowerDevice
         string Failed(string why) { Log.Add($"{what} NOT changed: {why}"); return why; }
     }
 
+    public bool Docked => ScreenSettings.Another();
     public bool Charging { get { var s = new byte[12]; return GetSystemPowerStatus(s) && s[0] == 1; } }
 
     public (int Steady, int Short)? OwnLimits()

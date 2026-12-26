@@ -17,13 +17,27 @@ public sealed class OverlaySettings
     /// <summary>All of them fit evenly in a screen with 120 pictures a second.</summary>
     public static readonly int[] Rates = [15, 20, 30, 60, 120];
 
-    public OverlaySettings Copy() => (OverlaySettings)MemberwiseClone();
+    /// <summary>Games with a level of their own.</summary>
+    public Dictionary<string, int> Games { get; set; } = [];
+    public bool HasOwn(string? game) => game is not null && Games.ContainsKey(game);
+    public int LevelFor(string? game) => game is not null && Games.TryGetValue(game, out var own) ? own : Level;
+    /// <summary>If anything can show at all. Else nothing has to run.</summary>
+    public bool Needed => Level > 0 || Games.Values.Any(l => l > 0);
+    public void SetLevel(string? game, int level)
+    {
+        if (HasOwn(game)) { Games[game!] = level; return; }
+        Level = level;
+        if (level > 0) Last = level;
+    }
+
+    public OverlaySettings Copy() { var c = (OverlaySettings)MemberwiseClone(); c.Games = new(Games); return c; }
 
     /// <summary>Only what makes sense, for a file that can be damaged.</summary>
     public static OverlaySettings Clean(OverlaySettings? s) => s is null ? new() : new()
     {
         Level = Math.Clamp(s.Level, 0, 4), Last = Math.Clamp(s.Last, 1, 4), Place = Enum.IsDefined(s.Place) ? s.Place : OverlayPlace.TopLeft,
-        Size = Math.Clamp(s.Size, 70, 150), Background = Math.Clamp(s.Background, 0, 100), OnlyInGames = s.OnlyInGames, Smooth = Rates.Contains(s.Smooth) ? s.Smooth : 30
+        Size = Math.Clamp(s.Size, 70, 150), Background = Math.Clamp(s.Background, 0, 100), OnlyInGames = s.OnlyInGames, Smooth = Rates.Contains(s.Smooth) ? s.Smooth : 30,
+        Games = (s.Games ?? []).ToDictionary(g => g.Key, g => Math.Clamp(g.Value, 0, 4))
     };
 }
 
@@ -31,6 +45,8 @@ public sealed class OverlaySettings
 public sealed record OverlayValues
 {
     public bool InGame { get; init; }
+    /// <summary>The name of the game in front.</summary>
+    public string? Game { get; init; }
     public FrameValues? Frames { get; init; }
     public double? GpuPercent { get; init; }
     public double? GpuWatts { get; init; }

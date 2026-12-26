@@ -40,6 +40,21 @@ internal static unsafe class ScreenSettings
         }
     }
 
+    /// <summary>If a TV or monitor shows a picture now.</summary>
+    public static bool Another()
+    {
+        if (GetDisplayConfigBufferSizes(2, out var paths, out var modes) != 0 || paths == 0) return false;
+        // A path has 72 bytes. The kind of plug is the tenth number.
+        var (p, m) = (new uint[18 * paths], new uint[16 * Math.Max(modes, 1)]);
+        fixed (uint* a = p) fixed (uint* b = m) if (QueryDisplayConfig(2, &paths, a, &modes, b, 0) != 0) return false;
+        // These three are screens inside the device.
+        for (var i = 0; i < paths; i++) if (p[18 * i + 9] is not (0x80000000 or 11 or 13)) return true;
+        return false;
+    }
+
+    [DllImport("user32")] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+    [DllImport("user32")] private static extern int QueryDisplayConfig(uint flags, uint* paths, uint* path, uint* modes, uint* mode, nint topology);
+
     /// <param name="keep">Also after the next sign-in. Without it, Windows forgets it then.</param>
     public static string? Set(ScreenMode mode, bool keep)
     {
@@ -180,7 +195,7 @@ internal static class ScreenTry
         {
             var (now, all, light, vrr) = (ScreenSettings.Now()!, ScreenSettings.All(), ScreenSettings.Brightness(), ScreenSettings.Vrr());
             var values = new ScreenValues(now, all, ScreenSettings.BuiltIn(), light, ScreenSettings.Values(vrr));
-            lines.Add($"{now}, built-in {values.BuiltIn}, brightness {light}, VRR {values.Vrr} ({(vrr is null ? "" : string.Join(" ", vrr))})");
+            lines.Add($"{now}, built-in {values.BuiltIn}, another screen {ScreenSettings.Another()}, brightness {light}, VRR {values.Vrr} ({(vrr is null ? "" : string.Join(" ", vrr))})");
             lines.Add($"Sizes: {string.Join(", ", ScreenRules.Sizes(values))}. Rates: {string.Join(", ", ScreenRules.Rates(values))}");
             if (light is { } l)
             {

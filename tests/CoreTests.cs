@@ -345,12 +345,38 @@ public class CoreTests
         public PowerMode Mode = PowerMode.Balance;
         public (int, int) Own = (25, 45);
         public bool Charging { get; set; }
+        public bool Docked { get; set; }
         public bool Broken;
         public int Changes;
         public PowerValues? Read() => Broken ? null : new(Mode, Mode == PowerMode.Custom ? Own.Item1 : 35, Mode == PowerMode.Custom ? Own.Item2 : 65, 95, 3000, 3000, 60);
         public (int Steady, int Short)? OwnLimits() => Broken ? null : Own;
         public string? SetLimits(int steady, int brief) { Changes++; if (Broken) return "broken"; (Own, Mode) = ((steady, brief), PowerMode.Custom); return null; }
         public string? SetMode(PowerMode mode) { Changes++; Mode = mode; return null; }
+    }
+
+    [Fact]
+    public void Power_mode_can_be_different_at_a_TV()
+    {
+        var (device, settings, now) = (new FakeDevice(), new PowerSettings(), DateTime.UtcNow);
+        var keeper = new PowerKeeper(device, settings, () => { }, _ => { });
+        void Later() { for (var i = 0; i < 4; i++) keeper.Check(now += TimeSpan.FromSeconds(3)); }
+        // Without a mode of its own, a TV changes nothing.
+        device.Docked = true; Later();
+        Assert.Equal(PowerMode.Balance, device.Mode);
+        device.Docked = false; Later();
+        Assert.Null(keeper.Choose(PowerChoice.Quiet, 15, 15));
+        settings.Docked = PowerChoice.Performance; Later();
+        Assert.Equal((15, 15), device.Own);
+        device.Docked = true; Later();
+        Assert.True(device.Own == (25, 25) && settings.Active == PowerChoice.Performance);
+        // Another choice at the TV is for the TV.
+        Assert.Null(keeper.Choose(PowerChoice.Balanced, 15, 15)); Later();
+        Assert.True(device.Own == (20, 20) && settings.Choice == PowerChoice.Quiet);
+        device.Docked = false; Later();
+        Assert.Equal((15, 15), device.Own);
+        // PredatorSense chose something, so both let go.
+        device.Mode = PowerMode.Balance; Later(); device.Docked = true; Later();
+        Assert.True(device.Mode == PowerMode.Balance && settings.Active == PowerChoice.None);
     }
 
     [Fact]

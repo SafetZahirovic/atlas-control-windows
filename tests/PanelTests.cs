@@ -154,30 +154,33 @@ public class PanelTests
             await Settle(200);
             Picture(window, "Power-now");
             Assert.Empty(machine.Asked);
+            // Waits for the change itself, because a build machine can be slow.
+            async Task Next(string expected)
+            {
+                var count = machine.Asked.Count;
+                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == count && Environment.TickCount64 < end;) await Settle(20);
+                var at = view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused);
+                Assert.True(machine.Asked.Count == count + 1 && machine.Asked[^1] == expected,
+                    $"Expected {expected}, asked: {string.Join(", ", machine.Asked)}. Focus: {at?.GetType().Name} {(at is null ? "" : Avalonia.Automation.AutomationProperties.GetName(at))}");
+                await Settle(100);
+            }
             view.Press(Pad.Right); view.Press(Pad.Right); view.Press(Pad.A);
-            await Settle(200);
-            Assert.Equal(["Balanced 15/15"], machine.Asked);
+            await Next("Balanced 15/15");
             view.Press(Pad.Down); await Settle(50); view.Press(Pad.A);
-            await Settle(200);
-            Assert.Equal("Custom 15/15", machine.Asked[^1]);
+            await Next("Custom 15/15");
             // Three quick steps are one change, and short bursts follow the steady limit.
             view.Press(Pad.Down); await Settle(50);
             for (var i = 0; i < 3; i++) view.Press(Pad.Right);
-            await Settle(800);
-            Assert.Equal("Custom 18/18", machine.Asked[^1]);
+            await Next("Custom 18/18");
             view.Press(Pad.Down); await Settle(50);
             for (var i = 0; i < 2; i++) view.Press(Pad.Right);
-            await Settle(800);
-            Assert.Equal("Custom 18/20", machine.Asked[^1]);
+            await Next("Custom 18/20");
             view.Press(Pad.Left); view.Press(Pad.Left); view.Press(Pad.Left);
-            await Settle(800);
-            Assert.Equal("Custom 18/18", machine.Asked[^1]);
+            await Next("Custom 18/18");
             Picture(window, "Power-custom");
             view.Press(Pad.Down); await Settle(50);
             for (var i = 0; i < 3; i++) view.Press(Pad.Left);
-            await Settle(800);
-            Assert.Equal("80 %", machine.Asked[^1]);
-            Assert.Equal(6, machine.Asked.Count);
+            await Next("80 %");
             await Settle(1300);
             Assert.Equal(6, machine.Asked.Count);
         }, machine);

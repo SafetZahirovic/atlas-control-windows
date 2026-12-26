@@ -14,6 +14,7 @@ internal sealed class GraphicsTab
     private string? _game, _wrong;
     private bool _known;
     private readonly Action<bool> _setUp;
+    private readonly Action _driver;
     private readonly DispatcherTimer _later = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Action<Control> _open;
     private readonly Func<string, string, Control> _head;
@@ -23,9 +24,10 @@ internal sealed class GraphicsTab
 
     /// <param name="setUp">Asked with true to set RTSS up, with false to take that away.</param>
     /// <param name="open">Shows a page that B leaves again.</param>
-    public GraphicsTab(IMachine machine, Action<bool> setUp, Action<Control> open, Func<string, string, Control> head)
+    /// <param name="driver">Opens the page for the driver.</param>
+    public GraphicsTab(IMachine machine, Action<bool> setUp, Action<Control> open, Func<string, string, Control> head, Action driver)
     {
-        (_machine, _setUp, _open, _head) = (machine, setUp, open, head);
+        (_machine, _setUp, _open, _head, _driver) = (machine, setUp, open, head, driver);
         _later.Tick += (_, _) => { _later.Stop(); _ = Do(() => _machine.SetFpsLimit(_slid)); };
         _page.Children.Add(Ui.Head("Intel graphics"));
         Read();
@@ -120,6 +122,12 @@ internal sealed class GraphicsTab
         {
             parts.Add(Limit(limiter, staysOut));
             parts.AddRange(Intel(v));
+            if (_machine.Driver.Now is { } driver)
+            {
+                var go = Ui.GoRow("Graphics driver", $"{driver}. Look for a newer one", _driver);
+                AutomationProperties.SetName(go, "Graphics driver");
+                parts.Add(Ui.CardOf(go));
+            }
         }
         _page.Children.Clear();
         _page.Children.AddRange(parts);

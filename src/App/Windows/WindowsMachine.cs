@@ -329,6 +329,25 @@ internal sealed partial class WindowsMachine : IMachine
         return new(percent, watts, charging, cpu, _chip.Watts(), (mem.Total - mem.Free) / gb, mem.Total / gb);
     }
 
+    private GraphicsDriver? _driver;
+    private GraphicsDriver IntelDriver => _driver ??= new(() => DriverReady?.Invoke());
+    public event Action? DriverReady;
+    public DriverValues Driver => IntelDriver.Values(PowerSettings.DriverBefore);
+    public void LookForDriver() { if (Info.IsAtlas8) _ = IntelDriver.Look(); }
+    public void LoadDriver() { if (Info.IsAtlas8) _ = IntelDriver.Load(); }
+    public void StopDriver() => IntelDriver.Stop();
+    public void OpenDriverPage() => Process.Start(new ProcessStartInfo(Drivers.Page.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+
+    public string? InstallDriver(bool noPoint)
+    {
+        var live = Live();
+        if (Drivers.NotNow(Rtss.GameRuns() is { } game ? Games.Name(Path.GetFileName(game)) : null, live.Charging == true, live.BatteryPercent) is { } wait) return wait;
+        var before = GraphicsDriver.Current();
+        var wrong = IntelDriver.Install(noPoint);
+        if (GraphicsDriver.Current() is { } now && now != before) { PowerSettings.DriverBefore = before; Settings.Save(PowerSettings); }
+        return wrong;
+    }
+
     public ScreenValues ReadScreen()
     {
         VrrValues? vrr = null;

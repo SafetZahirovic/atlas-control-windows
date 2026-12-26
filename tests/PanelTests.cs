@@ -693,6 +693,13 @@ public class PanelTests
         public LiveValues Live() => _m.Live();
         public PowerValues? Power() => _m.Power();
         public ScreenInfo? Screen() => _m.Screen();
+        public DriverValues Driver { get => _m.Driver; set => _m.Driver = value; }
+        public event Action? DriverReady { add => _m.DriverReady += value; remove => _m.DriverReady -= value; }
+        public void LookForDriver() { Asked.Add("Look"); _m.LookForDriver(); }
+        public void LoadDriver() { Asked.Add("Load"); _m.LoadDriver(); }
+        public void StopDriver() { Asked.Add("Stop"); _m.StopDriver(); }
+        public string? InstallDriver(bool noPoint) => _m.InstallDriver(noPoint);
+        public void OpenDriverPage() => Asked.Add("Page");
         public bool OtherScreen { set => _m.OtherScreen = value; }
         public ScreenValues ReadScreen() => _m.ReadScreen();
         public string? SetScreen(ScreenMode mode, bool keep) { Asked.Add($"{mode.Width} {mode.Height} {mode.Hz} {(keep ? "keep" : "try")}"); return _m.SetScreen(mode, keep); }
@@ -704,6 +711,52 @@ public class PanelTests
         public IReadOnlyList<string> Details() => [];
         public bool? OnlyAtlasControl => null;
         public string? SetOnlyAtlasControl(bool on) => null;
+    }
+
+    [Fact]
+    public Task Driver_is_downloaded_and_installed_only_after_a_press()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            var asked = new List<bool>();
+            view.DriverAsked += asked.Add;
+            view.Show("Graphics");
+            await Settle(400);
+            Assert.Empty(machine.Asked);
+            view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Graphics driver").Focus();
+            await Settle(50);
+            Picture(window, "Graphics-driver");
+            view.Press(Pad.A); await Settle(300);
+            Assert.Equal(["Look"], machine.Asked);
+            Assert.Contains("32.0.101.9261", AllText(view));
+            Picture(window, "Driver-new");
+            view.Press(Pad.A); await Settle(300);
+            Assert.Contains("34 % of 1 160 MB", AllText(view));
+            Picture(window, "Driver-loading");
+            machine.Driver = machine.Driver with { Percent = 35 };
+            await Settle(1300);
+            Assert.Contains("35 % of", AllText(view));
+            view.Press(Pad.A); await Settle(300);
+            view.Press(Pad.A); await Settle(300);
+            Assert.Equal(["Look", "Load", "Stop", "Load"], machine.Asked);
+            Assert.Empty(asked);
+            machine.Driver = machine.Driver with { Step = DriverStep.Ready };
+            await Settle(1300);
+            Picture(window, "Driver-ready");
+            view.Press(Pad.A); await Settle(100);
+            machine.Driver = machine.Driver with { NoPoint = true, Problem = "Windows could not make a restore point" };
+            await Settle(1300);
+            Picture(window, "Driver-point");
+            view.Press(Pad.A); await Settle(100);
+            Assert.Equal([false, true], asked);
+            machine.Driver = machine.Driver with { Now = "32.0.101.9261", Before = "32.0.101.8826", Step = DriverStep.Nothing, NoPoint = false, Problem = null };
+            await Settle(1300);
+            Assert.Contains("You have the newest", AllText(view));
+            Assert.Contains("Before the last update", AllText(view));
+            view.Press(Pad.B); await Settle(100);
+            Assert.True(view.Tab == "Graphics" && !view.HasPage);
+        }, machine);
     }
 
     [Fact]

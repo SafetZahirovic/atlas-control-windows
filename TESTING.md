@@ -168,6 +168,16 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 
 `AtlasControl.exe --limiter-try <file>` limits a small window of its own to 25 and 45 FPS and writes down what it measured.
 
+## Graphics driver
+
+**Graphics > Graphics driver** compares the driver in use with the newest one on Intel's page. It looks only when you open that page, and downloads only when you press **Download**.
+
+- The file comes from Intel's own server. Windows has to trust its signature, and it has to be Intel's. It is checked again right before it starts.
+- **Install** needs administrator rights. It makes a restore point first, and then opens Intel's own installer. If Windows can't make a restore point, it asks before it goes on.
+- It doesn't install while a game is open, or below 40 % battery without charging.
+- To go back: the restore point, **Roll back driver** in Device Manager, or an older driver from Intel's page.
+- `AtlasControl.exe --driver-try <file> [Intel programs]` reads Intel's page and tests the signature check. It downloads and installs nothing.
+
 ## Screen
 
 **Screen** changes Windows' own settings and Intel's driver, without administrator rights. They stay without Atlas Control.

@@ -49,6 +49,8 @@ public sealed class PowerSettings
     public List<string> GraphicsLikeAll { get; set; } = [];
     /// <summary>What Intel's driver had before VRR was turned off here.</summary>
     public float[]? VrrBefore { get; set; }
+    /// <summary>The graphics driver before the last update from here.</summary>
+    public string? DriverBefore { get; set; }
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

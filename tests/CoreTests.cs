@@ -13,6 +13,26 @@ public class CoreTests
     }
 
     [Fact]
+    public void Driver_comes_only_from_Intels_server()
+    {
+        const string page = """<p>Version 32.0.101.9261 WHQL</p><a href="https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe" download>x</a> 32.0.101.9175""";
+        var offer = Drivers.Read(page)!;
+        Assert.Equal("32.0.101.9261", offer.Version);
+        Assert.Equal("https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe", offer.From.AbsoluteUri);
+        Assert.Null(Drivers.Read(page.Replace("downloadmirror.intel.com", "downloadmirror.intel.com.example.org")));
+        Assert.Null(Drivers.Read(page.Replace("https:", "http:")));
+        Assert.Null(Drivers.Read(page.Replace("32.0.101.9261", "")));
+        Assert.True(Drivers.Newer("32.0.101.9261", "32.0.101.8826"));
+        Assert.True(Drivers.Newer("32.0.101.10001", "32.0.101.9261"));
+        Assert.False(Drivers.Newer("32.0.101.8826", "32.0.101.8826") || Drivers.Newer("32.0.101.9261", null));
+        Assert.True(Drivers.IsIntel("CN=Intel Corporation, O=Intel Corporation, L=Santa Clara, S=California, C=US"));
+        Assert.False(Drivers.IsIntel("CN=Intel Corporation, O=Somebody, C=US") || Drivers.IsIntel("CN=x, O=Not Intel Corporation") || Drivers.IsIntel("CN=\"a, O=Intel Corporation x\", O=b"));
+        Assert.Equal("Close Doom first", Drivers.NotNow("Doom", true, 100));
+        Assert.NotNull(Drivers.NotNow(null, false, 20));
+        Assert.Null(Drivers.NotNow(null, true, 20) ?? Drivers.NotNow(null, false, 80) ?? Drivers.NotNow(null, false, null));
+    }
+
+    [Fact]
     public void Screen_offers_sizes_that_fit_and_keeps_the_rate()
     {
         ScreenMode[] all = [new(640, 480, 120), new(1920, 1200, 60), new(1920, 1200, 120), new(1280, 1024, 60), new(1280, 800, 60), new(1280, 800, 75), new(1920, 1080, 144)];

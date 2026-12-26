@@ -26,6 +26,8 @@ internal static class Program
             return 0;
         }
         if (args is ["--graphics-try", var tried]) return GraphicsTry.Run(tried);
+        if (args is ["--driver-try", var found, .. var signed]) return GraphicsDriver.Try(found, signed);
+        if (args is ["--driver", "point" or "now", var setup]) return GraphicsDriver.Run(args[1] == "now", setup);
         if (args is ["--screen-try", var seen]) return ScreenTry.Run(seen);
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");

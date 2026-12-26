@@ -44,7 +44,7 @@ public sealed class PanelView : UserControl
 
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
     public event Action? OverlayChanged, TabShown;
-    public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked, LimiterAsked;
+    public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked, LimiterAsked, DriverAsked;
     public bool DesktopModeOn { get; set; }
 
     public PanelView(IMachine machine)
@@ -612,9 +612,20 @@ public sealed class PanelView : UserControl
 
     private Control Graphics()
     {
-        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on), page => SetPage(() => Show("Graphics"), page), PageHead);
+        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on), page => SetPage(() => Show("Graphics"), page), PageHead, Driver);
         _refresh = tab.Refresh;
         return tab.Page;
+    }
+
+    internal void Driver()
+    {
+        var page = new DriverPage(_machine, noPoint => DriverAsked?.Invoke(noPoint), () =>
+        {
+            CloseAsked?.Invoke();
+            try { _machine.OpenDriverPage(); } catch (Exception e) { Log.Add($"Could not open Intel's page: {e.Message}"); }
+        }, PageHead("Graphics driver", "From Intel's page"));
+        SetPage(() => Show("Graphics"), page.Page);
+        _refresh = page.Refresh;
     }
 
     private Control Overlay()

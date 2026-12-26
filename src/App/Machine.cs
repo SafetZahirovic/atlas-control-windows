@@ -88,6 +88,18 @@ public interface IMachine
     /// <summary>Pauses the game that was found, if the settings say so.</summary>
     void PauseGame();
     void GameGoesOn();
+    /// <summary>Intel's graphics driver: the one in use, and what is known about a newer one.</summary>
+    DriverValues Driver { get; }
+    /// <summary>A driver was downloaded, and can be installed.</summary>
+    event Action? DriverReady;
+    /// <summary>These three come back at once, and the values change later.</summary>
+    void LookForDriver();
+    void LoadDriver();
+    void StopDriver();
+    /// <summary>Opens Intel's installer and waits for it. Returns what went wrong, or null.</summary>
+    /// <param name="noPoint">Also when Windows can't make a restore point.</param>
+    string? InstallDriver(bool noPoint);
+    void OpenDriverPage();
     ScreenInfo? Screen();
     /// <summary>What the screen has and offers. Not for the window's own thread, like the three below.</summary>
     ScreenValues ReadScreen();
@@ -198,6 +210,14 @@ public sealed class ExampleMachine : IMachine
     public void LookAtGame(nint window) { }
     public void PauseGame() { }
     public void GameGoesOn() { }
+    public DriverValues Driver { get; set; } = new("32.0.101.8826", null, DriverStep.Nothing, 0, 0, null, null, false);
+    public event Action? DriverReady;
+    public void LookForDriver() { if (Driver.Newest is null) Driver = Driver with { Newest = new("32.0.101.9261", new("https://downloadmirror.intel.com/1/gfx_win_101.9261.exe")) }; }
+    public void LoadDriver() => Driver = Driver with { Step = DriverStep.Loading, Percent = 34, Bytes = 1_160_000_000 };
+    public void StopDriver() => Driver = Driver with { Step = DriverStep.Nothing };
+    public void DriverIsReady() { Driver = Driver with { Step = DriverStep.Ready }; DriverReady?.Invoke(); }
+    public string? InstallDriver(bool noPoint) => null;
+    public void OpenDriverPage() { }
     public ScreenInfo Screen() => new(_screen.Now!.Width, _screen.Now.Height, _screen.Now.Hz, 150);
     private static readonly int[] Rates = [120, 100, 75, 60, 48];
     private ScreenValues _screen = new(new(1920, 1200, 120), [.. new[] { (1920, 1200), (640, 480), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1600, 900), (1680, 1050), (1920, 1080) }.SelectMany(z => Rates.Select(r => new ScreenMode(z.Item1, z.Item2, r)))], true, 70, new(true, 48, 120));

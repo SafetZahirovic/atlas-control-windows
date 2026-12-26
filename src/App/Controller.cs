@@ -43,6 +43,8 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.OverlayChanged += _overlay.Apply;
         _view.FrameRightAsked += FrameRights;
         _view.LimiterAsked += Limiter;
+        _view.DriverAsked += Driver;
+        machine.DriverReady += () => Dispatcher.UIThread.Post(() => Toast.Show("The Intel driver is downloaded", "Install it under Graphics"));
         _view.TabShown += Preview;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
@@ -103,6 +105,16 @@ public sealed class Controller(IMachine machine, Action exit)
         Log.Add($"RTSS set up, {(on ? "on" : "off")}: {wrong ?? "done"}");
         _view!.Show(_view.Tab);
         Toast.Show(wrong is not null ? "Nothing changed" : on ? "The FPS limit is ready" : "The FPS limit is gone", wrong ?? (on ? "Choose it under Graphics" : "RTSS itself is still installed"));
+    }
+
+    private async void Driver(bool noPoint)
+    {
+        // Windows' question and Intel's installer must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        var wrong = await Task.Run(() => machine.InstallDriver(noPoint));
+        if (_open) _view!.Driver();
+        Toast.Show(wrong is null ? "The Intel driver is updated" : "The driver was not updated", wrong ?? "Restart if Windows asks for it");
     }
 
     private async void FrameRights(bool on)

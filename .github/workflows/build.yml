@@ -28,6 +28,7 @@ jobs:
         run: |
           dotnet publish src/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out/AtlasControl
           if ($LASTEXITCODE) { exit 1 }
+          Remove-Item out/AtlasControl/*.pdb
           mkdir out/AtlasControl/licenses | Out-Null
           $n = "$HOME/.nuget/packages"
           Copy-Item "$n/avalonia.angle.windows.natives/*/LICENSE" out/AtlasControl/licenses/ANGLE.txt

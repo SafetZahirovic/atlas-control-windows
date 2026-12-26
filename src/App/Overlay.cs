@@ -1,17 +1,18 @@
 using AtlasControl.Core;
 using AtlasControl.Windows;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Threading;
 
 namespace AtlasControl;
 
 /// <summary>The window with the overlay. While it is off, nothing runs.</summary>
-internal sealed class Overlay(IMachine machine)
+internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
 {
-    private Window? _window;
+    /// <summary>How often the line moves in a second.</summary>
+    public const int Usual = 120;
+    private OverlayWindow? _window;
     private OverlayView? _view;
+    private int _rate = Usual;
+    private long _asked;
     private bool _running, _preview, _panelOpen;
     private OverlayValues _values = new();
     private long _onTop;
@@ -20,7 +21,9 @@ internal sealed class Overlay(IMachine machine)
     public bool Preview { get => _preview; set { _preview = value; _onTop = 0; Show(); } }
     /// <summary>Then the overlay stays below the panel, except for a preview.</summary>
     public bool PanelOpen { get => _panelOpen; set { _panelOpen = value; _onTop = 0; Show(); } }
-    public bool IsVisible => _window is { IsVisible: true };
+    public bool IsVisible => _window is { IsShown: true };
+    public int Rate { set { _rate = value; if (_window is not null) _window.Rate = value; } }
+    public List<long>? Drawn { get => _window?.Drawn; set { if (_window is not null) _window.Drawn = value; } }
     public OverlayView? View => _view;
 
     private OverlaySettings Now => machine.PowerSettings.Overlay;
@@ -58,39 +61,29 @@ internal sealed class Overlay(IMachine machine)
             if (!IsVisible) { await Task.Delay(200); continue; }
             var now = await Task.Run(machine.ReadFrames);
             _values = _values with { Frames = now };
-            _view!.Times.Update(now?.At ?? []);
-            if (Now.Level == 1 || turn % 5 == 0) _view.Update(_values, Now);
+            _window?.Frames(now?.At ?? []);
+            if (Now.Level == 1 || turn % 5 == 0) Show();
         }
     }
 
     private void Show()
     {
         var s = Now;
-        if (s.Level == 0 || !(_values.InGame || !s.OnlyInGames || _preview)) { _window?.Hide(); return; }
-        if (_window is null)
-        {
-            _view = new();
-            _window = new Window
-            {
-                Title = "Atlas Control overlay", WindowDecorations = WindowDecorations.None, ShowInTaskbar = false, Topmost = true, ShowActivated = false, Focusable = false, CanResize = false, SizeToContent = SizeToContent.WidthAndHeight,
-                Background = Brushes.Transparent, TransparencyLevelHint = [WindowTransparencyLevel.Transparent], WindowStartupLocation = WindowStartupLocation.Manual, Content = _view
-            };
-            if (OperatingSystem.IsWindows()) _window.Opened += (_, _) => { if (_window.TryGetPlatformHandle()?.Handle is { } h) Native.LetThrough(h); };
-        }
-        _view!.Update(_values, s);
-        if (!_window.IsVisible) { _window.Show(); _onTop = 0; }
-        _window.UpdateLayout();
-        if (_window.Screens.Primary is not { } screen) return;
-        var (w, h) = ((int)(_view.DesiredSize.Width * screen.Scaling), (int)(_view.DesiredSize.Height * screen.Scaling));
+        if (s.Level == 0 || !(_values.InGame || !s.OnlyInGames || _preview) || !OperatingSystem.IsWindows() || screens()?.Primary is not { } screen) { _window?.Hide(); return; }
+        _window ??= new() { Rate = _rate };
+        (_view ??= new()).Update(_values, s);
+        var picture = OverlayPicture.Of(_view, screen.Scaling);
         var edge = (int)((s.Level == 2 ? 4 : 12) * screen.Scaling);
         var b = screen.Bounds;
         // Beside the panel, not on it
         if (_preview) b = b.WithWidth(b.Width - (int)(PanelView.PanelWidth * screen.Scaling));
-        var at = new PixelPoint(s.Place is OverlayPlace.TopLeft or OverlayPlace.BottomLeft ? b.X + edge : Math.Max(b.X, b.Right - w - edge), s.Place is OverlayPlace.TopLeft or OverlayPlace.TopRight ? b.Y + edge : b.Bottom - h - edge);
-        if (_window.Position != at) _window.Position = at;
+        var top = Environment.TickCount64 - _onTop >= 2000;
+        if (!_window.IsShown) top = true;
+        if (Environment.TickCount64 - _asked > 2000) { _asked = Environment.TickCount64; _window.ScreenHz = machine.Screen()?.Hz ?? 60; }
+        _window.Show(picture, s.Place is OverlayPlace.TopLeft or OverlayPlace.BottomLeft ? b.X + edge : Math.Max(b.X, b.Right - picture.Width - edge), s.Place is OverlayPlace.TopLeft or OverlayPlace.TopRight ? b.Y + edge : b.Bottom - picture.Height - edge);
         // Games can put themselves on top. Not every time, because Windows has work with it.
-        if (Environment.TickCount64 - _onTop < 2000) return;
+        if (!top || _panelOpen && !_preview) return;
         _onTop = Environment.TickCount64;
-        if ((!_panelOpen || _preview) && OperatingSystem.IsWindows() && _window.TryGetPlatformHandle()?.Handle is { } me) Native.SetWindowPos(me, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
+        _window.ToTop();
     }
 }

@@ -13,7 +13,7 @@ namespace AtlasControl;
 public sealed class Controller(IMachine machine, Action exit)
 {
     private readonly ButtonListener _buttons = new();
-    private readonly Overlay _overlay = new(machine);
+    private Overlay _overlay = null!;
     private PadReader? _pads;
     private PanelView? _view;
     private Window? _window;
@@ -31,6 +31,7 @@ public sealed class Controller(IMachine machine, Action exit)
     {
         var i = machine.Info;
         Log.Add($"Start: {i.Model}, BIOS {i.Bios}, Windows {i.Windows}, drawing with the {(Program.UseGraphicsCard ? "graphics card" : "CPU")}");
+        _overlay = new(machine, () => _window?.Screens);
         _view = new PanelView(machine);
         _view.CloseAsked += Close;
         _view.ExitAsked += async () => { await Task.Run(machine.ReleasePower); exit(); };
@@ -55,6 +56,7 @@ public sealed class Controller(IMachine machine, Action exit)
         if (!OperatingSystem.IsWindows()) return;
         machine.KeepPower();
         _overlay.Apply();
+        if (Environment.GetCommandLineArgs() is [.., "--overlay-bench", var file]) _ = OverlayBench.Run(machine, _overlay, file);
         _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
         _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
         _buttons.Start();

@@ -394,15 +394,48 @@ public class PanelTests
         Assert.Contains("Cores 44 % 38 % 29 % 21 %", views[4].Text);
         Assert.Contains("FPS 60 low 52 16.7 ms", views[4].Text);
         Assert.True(views[1].Bounds.Width < 1280 / 1.0, "the line fits on the screen of the Atlas");
-        // The line scrolls by itself, between the changes of the text
-        var drawn = views[3].Times.Drawn;
-        await Settle(500);
-        Assert.InRange(views[3].Times.Drawn - drawn, 10, 45);
         var before = views[3].Bounds.Size;
         views[3].Update(ExampleMachine.Overlay, new() { Level = 3, Size = 150 });
         views[3].Update(ExampleMachine.Overlay with { Frames = null, BatteryLeft = null }, new() { Level = 3, Size = 150 });
         await Settle(100);
         Assert.Equal(before.Width * 1.5, views[3].Bounds.Width, 1.0);
+    });
+
+    [Fact]
+    public Task Overlay_line_moves_without_new_text() => Run((_, _) =>
+    {
+        var view = new OverlayView();
+        var second = System.Diagnostics.Stopwatch.Frequency;
+        foreach (var (level, size) in new[] { (2, 100), (3, 100), (4, 150) })
+        {
+            view.Update(ExampleMachine.Overlay, new() { Level = level, Size = size });
+            var p = OverlayPicture.Of(view, 1.5);
+            using var bitmap = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(p.Width, p.Height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul));
+            using var canvas = new SkiaSharp.SKCanvas(bitmap);
+            System.Runtime.InteropServices.Marshal.Copy(p.Pixels, 0, bitmap.GetPixels(), p.Pixels.Length);
+            var at = ExampleMachine.Overlay.Frames!.At;
+            double normal = 0;
+            byte[] Paint(double later) { p.PaintLine(bitmap.GetPixels(), canvas, at, at[^1] + (long)(later * second), ref normal); return bitmap.Bytes; }
+            var (first, same, next, gone) = (Paint(0), Paint(0), Paint(1 / 120.0), Paint(4));
+            if (Environment.GetEnvironmentVariable("PICTURES") is { Length: > 0 } folder)
+            {
+                Paint(0.15);
+                using var file = File.Create(Path.Combine(folder, $"Overlay-real-{level}.png"));
+                bitmap.Encode(file, SkiaSharp.SKEncodedImageFormat.Png, 100);
+            }
+            Assert.NotEqual(p.Pixels, first);
+            Assert.Equal(first, same);
+            // One step on a screen with 120 pictures a second
+            Assert.NotEqual(first, next);
+            // Only the line's own place changes, and nothing stays behind.
+            Assert.All(Enumerable.Range(0, first.Length / 4).Where(i => !first.AsSpan(i * 4, 4).SequenceEqual(p.Pixels.AsSpan(i * 4, 4))), i => Assert.True(p.Line.Contains(i % p.Width, i / p.Width)));
+            Assert.Equal(p.Pixels, gone);
+        }
+        Assert.True(OverlayPicture.Moves([0, 1, 2], second));
+        Assert.False(OverlayPicture.Moves([0, 1, 2], 5 * second));
+        view.Update(ExampleMachine.Overlay, new() { Level = 1 });
+        Assert.Equal(0, OverlayPicture.Of(view, 1.5).Line.Width);
+        return Task.CompletedTask;
     });
 
     [Fact]

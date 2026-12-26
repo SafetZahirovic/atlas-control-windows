@@ -2,13 +2,13 @@
 
 Which services can be turned off, and how much it helps. **Nothing here has been tested or measured on an Atlas.**
 
-- **Safe / Depends / Keep** is our own judgement for a gaming handheld.
+- **Risk** (low, medium, high) is our own judgement for a gaming handheld.
 - **Microsoft** is the advice in [Microsoft's list for Windows IoT Enterprise](https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services). It is written for devices with one job, like a kiosk. It also calls sound, Wi-Fi and Windows Update "OK to disable", so don't follow it blindly on a handheld.
 - **Impact** is an estimate of what you gain, not a measurement. *Almost none* means the service normally isn't running, or sits idle. *Small* means a few MB up to some tens of MB. *Medium* means you may notice it at times.
 
-Don't expect more FPS from this. Startup apps and launchers usually use far more memory than these services.
+This list is meant for the panel, see [the plan](SPEC.md#windows-services) and [the picture](mockups/13-windows-services.png). Don't expect more FPS from this. Startup apps and launchers usually use far more memory than these services.
 
-## Safe to turn off, if you don't use the feature
+## Low risk: safe to turn off, if you don't use the feature
 
 | Service | Impact | Starts | You lose | Microsoft |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@ Don't expect more FPS from this. Startup apps and launchers usually use far more
 | **Microsoft iSCSI Initiator Service** (`MSiSCSI`) | Almost none | Manual | iSCSI network disks | OK to disable |
 | **SNMP Trap** (`SNMPTRAP`) | Almost none | Manual | Network monitoring messages | OK to disable |
 
-## Depends on what you use
+## Medium risk: depends on what you use
 
 | Service | Impact | Starts | You lose | Microsoft |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ Don't expect more FPS from this. Startup apps and launchers usually use far more
 | **Connected Devices Platform Service** (`CDPSvc`) | Small | Automatic | Nearby sharing and linked devices | OK to disable |
 | **Windows Image Acquisition** (`stisvc`) | Almost none | Manual | Scanners | OK to disable |
 
-## Keep on
+## High risk: keep on
 
 | Service | Why | Microsoft |
 |---|---|---|
@@ -83,7 +83,7 @@ A service that is in none of these tables has not been judged. Leave it as it is
 
 ## Measure on your own Atlas
 
-[`tools/list-services.ps1`](tools/list-services.ps1) lists the running services with their mark, memory and processor time. It changes nothing, and has not been run on Windows yet. In PowerShell as administrator, in this folder:
+[`tools/list-services.ps1`](tools/list-services.ps1) lists the running services with their risk, memory and processor time. It changes nothing, and has not been run on Windows yet. In PowerShell as administrator, in this folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\list-services.ps1

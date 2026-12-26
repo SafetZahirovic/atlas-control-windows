@@ -10,9 +10,19 @@ A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predato
 |---|---|---|
 | ![Custom power](mockups/02-custom-power-over-desktop.png) | ![Lights](mockups/04-lights.png) | ![Controls](mockups/05-controls.png) |
 
-| Screen | OptiScaler | System |
+| Intel graphics | Performance overlay | Windows services |
 |---|---|---|
-| ![Screen](mockups/03-screen.png) | ![OptiScaler](mockups/06-optiscaler.png) | ![System](mockups/07-system.png) |
+| ![Intel graphics](mockups/09-graphics.png) | ![Performance overlay](mockups/11-overlay.png) | ![Windows services](mockups/13-windows-services.png) |
+
+| Overlay levels | Image quality | OptiScaler |
+|---|---|---|
+| ![The four overlay levels](mockups/12-overlay-levels.png) | ![Image quality](mockups/10-image-quality.png) | ![OptiScaler](mockups/06-optiscaler.png) |
+
+| Screen | System | |
+|---|---|---|
+| ![Screen](mockups/03-screen.png) | ![System](mockups/07-system.png) | |
+
+All numbers in the pictures are examples.
 
 - **[The plan](SPEC.md):** what is possible, what is not known yet, and how it could be built
 - **[Windows services](SERVICES.md):** which ones can be turned off, and how much it helps

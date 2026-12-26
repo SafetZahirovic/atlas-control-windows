@@ -54,8 +54,8 @@ Pictures: [`mockups/`](mockups/). They show the goal, not the first version.
 - **Open and close:** Predator button. Also close with B, X in the corner, or a tap on the dark part.
 - **Place:** slides in from the right edge in about a quarter of a second, and slides out again when it closes. It takes the whole height, taskbar included, and a bit more than a third of the width.
 - **The rest of the screen gets darker**, but you can still see the game. The dark part takes touches too, so a tap there closes the panel and doesn't reach the game.
-- **Exception:** while you change the brightness or the picture, the dark part goes away, or you couldn't see what you are changing.
-- **Tabs:** Power, Screen, Lights, Controls, OptiScaler, System, as in the Linux plugin.
+- **Exception:** while you change the brightness, the picture or the overlay, the dark part goes away, or you couldn't see what you are changing.
+- **Tabs:** Power, Screen, Graphics, Overlay, Lights, Controls, System. OptiScaler is a page in Graphics, and Windows services is a page in System.
 - **Controller:** LB and RB change tab, D-pad or left stick moves, A selects, B goes back. A white frame shows where you are.
 - **Touch and mouse:** controls are at least 40 units high, 60 real pixels at 150 % scaling.
 - **Missing features stay visible** and say why.
@@ -88,7 +88,7 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 | Ultra quiet in Steam's menus | **Different.** Could be "quiet when no game is in front" | I | 3 |
 | Freeze the game | Risky with anti-cheat, and no official way found | ? | – |
 | Download with screen off | **Different.** On this device, turning the screen off can start Modern Standby | V / ? | 3 |
-| Watts in Steam's overlay | **Not applicable** (MangoHud). PredatorSense's widget shows FPS and battery | – | – |
+| Watts in Steam's overlay | **Different.** Part of our own [performance overlay](#performance-overlay) | I | 2 |
 
 ### Screen
 
@@ -101,7 +101,91 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 | VRR on and off | **Different.** Windows setting and Intel's library | V: exists, ?: here | 2 |
 | VRR from 28 Hz | **Different.** Exists for Windows in [Atlas8Tweaks](https://github.com/KillerPixelCrew/Atlas8Tweaks) and WSGM. Changes what Windows knows about the screen, needs a restart and private driver calls. Link to theirs first | V | 3 |
 | VRR through a dock | **Already in Windows**, if dock and screen can do it | ? | – |
-| New: frame rate limit | Intel's library has one | V: exists, ?: here | 2 |
+
+### Intel graphics
+
+The wish: everything from Intel Graphics Software, inside the panel. **Most of it is possible.** Intel has an official library for this, [IGCL](https://github.com/intel/drivers.gpu.control-library). It comes with the graphics driver, and Intel lets other programs use it on Intel hardware. The functions below are in its public header. Which of them the Atlas answers to is **not known**: the library can be asked, and the panel shows only what it says yes to.
+
+| Setting | In Intel's library | Sure? | When |
+|---|---|---|---|
+| Frame rate limit | Yes | V: exists, ?: here | 2 |
+| Low latency: off, on, boost | Yes | V: exists, ?: here | 2 |
+| XeSS frame generation: game decides, 2x, 3x, 4x | Yes. For games that already have XeSS frame generation | V: exists, ?: here | 2 |
+| Frame sync: VSync, Smooth Sync, Speed Frame, limit to the screen | Yes | V: exists, ?: here | 2 |
+| Endurance Gaming | Yes. Lower frame rate on battery | V: exists, ?: here | 2 |
+| Sharpness, anisotropic and texture filtering, MSAA, CMAA, tessellation | Yes | V: exists, ?: here | 2 |
+| Scaling, also with sharp pixels for old games | Yes | V: exists, ?: here | 2 |
+| Colour, contrast in bright light, saving power on the screen | Yes | V: exists, ?: here | 2 |
+| Different settings for each game | Yes | V: exists, ?: here | 2 |
+| Downloading ready-made shaders | Yes | V: exists, ?: here | 3 |
+| Graphics clock, voltage and power | Yes, but it can fight with our own power modes and make games crash | V: exists | – |
+| Memory for graphics (Shared GPU Memory Override) | **Not found in the library.** Intel's app [has it](https://www.intel.com/content/www/us/en/support/articles/000101789/graphics.html), and it needs a restart. We open Intel's app | V | Link |
+| Driver updates, recording, new functions | Stay in Intel's app or Windows | I | Link |
+
+So "full" means: everything you change while gaming is in the panel, and a button opens Intel's app for the rest.
+
+- **The driver is the only memory.** The panel reads the setting from the driver each time, so it never shows something else than Intel's app does.
+- **One frame rate limit at a time.** Intel's limit, Endurance Gaming and a limit in the game can work against each other. The panel says which one counts.
+- **Frame generation** from Intel and from OptiScaler are never on together for the same game.
+- Some changes only count after the game restarts. The library tells which can change live.
+
+### Performance overlay
+
+The wish: basically the same as on SteamOS. **Possible, and we don't have to write the hard part.**
+
+**Does Intel have one? Yes, two:**
+
+- **Intel Graphics Software** got an overlay in May 2026, with driver 32.0.101.8801 (Alt+Shift+O). This is from a search summary of Intel's release notes. The page itself could not be read, so check it on the device.
+- **[PresentMon](https://github.com/GameTechDev/PresentMon)**, open source (MIT) and updated this month. It has its own overlay, and a service that gives the numbers to other programs.
+
+Neither was found to have the four simple levels from SteamOS. So: **take the numbers from PresentMon, and draw our own overlay.**
+
+The levels follow [MangoHud](https://github.com/flightlessmango/MangoHud), which makes the overlay on SteamOS:
+
+| Level | Shows |
+|---|---|
+| 1 | FPS |
+| 2 | One line at the top: GPU and CPU with load and watts, memory, battery with watts and time left, FPS, frame times |
+| 3 | A box: the same, plus heat and clock speeds |
+| 4 | Everything: also each core, fans, network, screen, lowest FPS |
+
+| Value | From | Sure? |
+|---|---|---|
+| FPS, frame times, generated frames | PresentMon | V: exists, ?: here |
+| GPU load, watts, heat, clock, memory | PresentMon or IGCL | V: exists, ?: here |
+| CPU load, clock, memory, network | Windows | V |
+| CPU heat and watts | PresentMon has fields for both. If they stay empty here, they need the power controller or PawnIO | ? |
+| Battery, watts and time left | Windows | I |
+| Fans | Power controller | V |
+
+- **No injection.** The overlay is its own see-through window that touches go through. Better with anti-cheat than overlays inside the game, but nobody can promise it.
+- **What to test first:** a window over the game can cost delay, and can disturb VRR. Measure with and without it. In exclusive fullscreen it will probably not show.
+- **It must be cheap.** New numbers twice a second, and only the ones you see are read. Goal: under 1 % processor time. Off means that nothing runs.
+- **Generated frames:** with frame generation on, FPS looks higher than the game feels. The overlay says which of the two it counts.
+- PresentMon needs administrator rights or a special user group, so our service reads it. Its own service is another install: ask first, or build only its open source reading part into ours.
+
+### Windows services
+
+The wish: a list in the panel that says how risky it is to turn a service off, and how much it affects the system. **Possible.** The marks are in [`SERVICES.md`](SERVICES.md).
+
+| Shown | From | Sure? | When |
+|---|---|---|---|
+| Name, on or off, memory right now | Windows | V | 1 |
+| Risk: low, medium, high | Our own list | I | 1 |
+| Impact: almost none, small, medium | Our estimate now. Real measurements from an Atlas later | ? | 1 |
+| What you lose | Our own list | I | 1 |
+| Turning off and on | Windows, through our service | V | 2 |
+
+Rules, because this is the part that can break Windows:
+
+1. **High risk has no switch.** That is sound, network, security, updates, Xbox, the Store, and everything from Acer and Intel. A service that isn't in our list is shown as "not judged", without a switch.
+2. **One at a time.** No "optimise everything" button.
+3. **The old start type is saved first.** "Turn all back on" and "Back to stock" use it.
+4. **Our service accepts only names from the list,** so no other program can use it to turn off Defender.
+5. **No promises.** The page says that it won't give more FPS. Memory that several services share is shown as shared.
+6. A Windows update can turn services on again. The panel shows that, and doesn't fight it.
+
+This stretches "Windows stays as it is", so nothing is turned off unless the user does it.
 
 ### Lights
 
@@ -250,24 +334,27 @@ Then by hand:
 - [ ] Which games use exclusive fullscreen? Does any other overlay show over them?
 - [ ] Do the first two commands match what LibHandheld expects?
 
-### 2. Two small experiments
+### 2. Four small experiments
 
 1. **Button:** a small program that only writes down HID reports and F22. Then find what opens PredatorSense, by stopping one Acer service at a time and starting it again.
 2. **Window:** an empty panel that slides in from the right over a darkened screen. Is the movement smooth over a heavy game, and what does it do to the frame rate and VRR? Does it get focus? Can the controller move in it, with and without Steam? Does the game stay quiet and come back? Try borderless, exclusive fullscreen and a game run as administrator.
+
+3. **Overlay:** PresentMon's numbers in a see-through window. Which values does the Atlas give, and what does it cost in FPS, delay, VRR and battery?
+4. **Graphics:** ask Intel's library what it supports here. Only reading.
 
 **Continue only if** the button opens the panel reliably, the controller works in it, and the game comes back.
 
 ### 3. First version
 
-Power modes and custom limits, automatic fans, charge limit, lights, live values, brightness and refresh rate, system check, "Back to stock". One Atlas, then a few testers.
+Power modes and custom limits, automatic fans, charge limit, lights, live values, brightness and refresh rate, the list of Windows services (only looking), system check, "Back to stock". One Atlas, then a few testers.
 
 ### 4. Later
 
-Fan curve with its guard, own settings for each game, Ambilight, back buttons, vibration, picture, OptiScaler, hibernation, updates.
+First the performance overlay and the graphics settings, since they were asked for. Then turning services off, fan curve with its guard, own settings for each game, Ambilight, back buttons, vibration, picture, OptiScaler, hibernation, updates.
 
 ## Back to stock
 
-- **System, Put back:** restores power mode, limits, fans, lights, charge limit, buttons and every Acer part that was changed, from the undo log. Shows what could not be restored.
+- **System, Put back:** restores power mode, limits, fans, lights, charge limit, buttons, graphics settings, Windows services and every Acer part that was changed, from the undo log. Shows what could not be restored.
 - **Uninstalling** does the same first.
 - **If the app doesn't start:** a separate small program in the Start menu does it.
 - **If all else fails:** restart, which should clear the controller's working memory (**I**), and reinstall PredatorSense from Acer's support page.
@@ -281,12 +368,18 @@ Fan curve with its guard, own settings for each game, Ambilight, back buttons, v
 5. How long do power limits hold in a real game?
 6. Does Acer treat any of this as a warranty problem?
 7. Does anybody want it, now that Winhanced exists?
+8. Which of Intel's settings does the Atlas's graphics support, and which values does PresentMon give?
+9. What does an overlay window do to delay and VRR?
+10. The panel grows with every wish. Is it still small, and still light on memory?
 
 ## Sources
 
 - Our Linux plugin: [Atlas Control](https://github.com/SafetZahirovic/atlas-control)
 - LibHandheld, version `c7ad549`: [notes on the Atlas 8](https://github.com/KillerPixelCrew/LibHandheld/blob/c7ad549/src/LibHandheld/Families/Acer/PROVENANCE.md), [buttons](https://github.com/KillerPixelCrew/LibHandheld/blob/c7ad549/src/LibHandheld/Families/Acer/OEM_INPUT_AND_DISABLE.md), [power and fans](https://github.com/KillerPixelCrew/LibHandheld/blob/c7ad549/src/LibHandheld/Families/Acer/POWER_FAN_PROTOCOL.md)
 - WSGM, version `3fca5e4`: [overlay and input](https://github.com/KillerPixelCrew/WSGM/blob/3fca5e4/docs/overlay-and-input.md), [Steam Input](https://github.com/KillerPixelCrew/WSGM/blob/3fca5e4/docs/steam-input.md)
+- Intel's library: [public header](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h), [license](https://github.com/intel/drivers.gpu.control-library/blob/master/License.txt)
+- PresentMon: [service](https://github.com/GameTechDev/PresentMon/blob/main/README-Service.md), [values](https://github.com/GameTechDev/PresentMon/blob/main/README-CaptureApplication.md)
+- MangoHud: [the four levels](https://github.com/flightlessmango/MangoHud/blob/master/src/overlay_params.cpp)
 - Intel: [Graphics Control Library](https://intel.github.io/drivers.gpu.control-library/Control/INTRO.html)
 - Microsoft: [Game Bar widgets](https://learn.microsoft.com/en-us/gaming/game-bar/overview), [powercfg](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options)
 - The left and right button in PredatorSense: a search summary of [Tom's Hardware's review](https://www.tomshardware.com/video-games/handheld-gaming/acer-predator-atlas-8-review-the-best-priced-arc-g3-extreme-handheld-yet-but-still-pricey). The page itself could not be read, so check this on the device

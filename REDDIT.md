@@ -12,11 +12,17 @@ Hi! I make [Atlas Control](https://github.com/SafetZahirovic/atlas-control), a p
 
 **This is only an idea. The pictures are mockups, and nothing is built.**
 
-You press the Predator button, and a panel slides in from the right, over your game or the desktop. Power modes, fans, lights, screen, back buttons and OptiScaler are all in there, and it works with the controller or touch. Press again and you're back in the game.
+You press the Predator button, and a panel slides in from the right, over your game or the desktop. It works with the controller or touch. Press again and you're back in the game. In there:
 
-The goal is to keep Windows as stock as possible. PredatorSense would stay installed, so you could always go back.
+- Power modes, fans and battery limit
+- Intel's graphics settings: frame rate limit, low latency, frame generation, sharpness
+- A performance overlay with four levels, like the one on SteamOS
+- Lights, screen, back buttons and OptiScaler
+- A list of Windows services: what each one does, how risky it is to turn off, and how much memory it uses
 
-I know that PredatorSense already has a small overlay, and that Winhanced and WSGM support the Atlas 8 too. I won't make a launcher. This would be just a panel, made to use as little RAM as possible.
+The goal is to keep Windows as stock as possible, so nothing is turned off unless you do it. PredatorSense would stay installed, so you could always go back.
+
+I know that PredatorSense and Intel already have overlays, and that Winhanced and WSGM support the Atlas 8 too. I won't make a launcher. This would be just a panel, made to use as little RAM as possible.
 
 Before I start, I'd like to know:
 
@@ -29,8 +35,9 @@ It would be free and unofficial, not connected to Acer, and made with help from 
 ## Pictures to attach, in this order
 
 1. `mockups/01-power-over-game.png`: shows the idea at once
-2. `mockups/02-custom-power-over-desktop.png`: own limits and fan curve
-3. `mockups/04-lights.png`
-4. `mockups/05-controls.png`
+2. `mockups/12-overlay-levels.png`: the four levels of the performance overlay
+3. `mockups/09-graphics.png`: Intel's graphics settings
+4. `mockups/13-windows-services.png`: services with risk and memory
+5. `mockups/04-lights.png`
 
-Four are enough. `mockups/08-slide.gif` shows the panel sliding in, if the subreddit allows GIFs. `03-screen.png`, `06-optiscaler.png` and `07-system.png` are there if somebody asks.
+Five are enough. `mockups/08-slide.gif` shows the panel sliding in, if the subreddit allows GIFs. The others are there if somebody asks.

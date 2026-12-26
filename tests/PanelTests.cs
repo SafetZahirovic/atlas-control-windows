@@ -165,7 +165,11 @@ public class PanelTests
                     $"Expected {expected}, asked: {string.Join(", ", machine.Asked)}. Focus: {at?.GetType().Name} {(at is null ? "" : Avalonia.Automation.AutomationProperties.GetName(at))}");
                 await Settle(100);
             }
-            view.Press(Pad.Right); view.Press(Pad.Right); view.Press(Pad.A);
+            // The presses count from the first button, so it must have the focus.
+            Control? At() => view.GetVisualDescendants().OfType<Button>().FirstOrDefault(c => c.IsFocused && c.IsEffectivelyVisible);
+            for (var i = 0; i < 100 && At() is null; i++) await Settle(50);
+            Assert.NotNull(At());
+            foreach (var press in new[] { Pad.Right, Pad.Right, Pad.A }) { view.Press(press); await Settle(50); }
             await Next("Balanced 15/15");
             view.Press(Pad.Down); await Settle(50); view.Press(Pad.A);
             await Next("Custom 15/15");

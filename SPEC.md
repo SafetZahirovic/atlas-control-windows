@@ -183,7 +183,7 @@ WinUI 3, no hardware access              power, fans, lights, limits, undo log
                                          HID + WMI, no driver of our own
 ```
 
-- **Panel:** C# with WinUI 3 for the Windows 11 look. Stays loaded, so it opens at once. Moving around with a controller is our own code. If WinUI 3 is too slow or heavy, use WPF.
+- **Panel:** C# with WinUI 3 for the Windows 11 look. Stays loaded, so it opens at once. That costs memory all the time, and low memory use is a goal: measure panel and service in the first experiment, and choose the framework by that. Moving around with a controller is our own code. If WinUI 3 is too slow or heavy, use WPF.
 - **Service:** needed because the fan interface refused normal users (**V**). It accepts only a short list of commands with checked ranges, only from the signed-in user, never "write these bytes".
 - **Hardware code:** start from [LibHandheld](https://github.com/KillerPixelCrew/LibHandheld) (MIT, .NET), with credit. It knows this exact model and restores settings. Don't copy code from WSGM (GPL-3.0) unless this project is GPL too.
 - **No kernel driver of our own.** Windows only loads new ones [signed by Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-requirements--windows-vista-and-later-). If something needs low-level access later, [PawnIO](https://pawnio.eu/) is signed; ask before installing it. Never ask people to turn off Memory Integrity or other Windows protection.

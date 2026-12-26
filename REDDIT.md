@@ -8,15 +8,15 @@ Would you use a small side panel instead of PredatorSense on Windows? (idea with
 
 ## Post
 
-Hi! I make [Atlas Control](https://github.com/SafetZahirovic/atlas-control), a plugin for the Atlas 8 on Linux. Now I'm wondering if something like it would be useful on Windows.
+Hi! I make [Atlas Control](https://github.com/SafetZahirovic/atlas-control), a plugin for the Atlas 8 on Linux. I understand that many of you don't want to switch from Windows to Linux, so I'm wondering if something like it would be useful on Windows.
 
 **This is only an idea. The pictures are mockups, and nothing is built.**
 
 You press the Predator button, and a panel slides in from the right, over your game or the desktop. Power modes, fans, lights, screen, back buttons and OptiScaler are all in there, and it works with the controller or touch. Press again and you're back in the game.
 
-Windows would stay as it is, and PredatorSense would stay installed, so you could always go back.
+The goal is to keep Windows as stock as possible. PredatorSense would stay installed, so you could always go back.
 
-I know that PredatorSense already has a small overlay, and that Winhanced and WSGM support the Atlas 8 too. This would be smaller: just a panel, no launcher.
+I know that PredatorSense already has a small overlay, and that Winhanced and WSGM support the Atlas 8 too. I won't make a launcher. This would be just a panel, made to use as little RAM as possible.
 
 Before I start, I'd like to know:
 

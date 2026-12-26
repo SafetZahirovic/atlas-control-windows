@@ -658,6 +658,7 @@ public class PanelTests
         public string? Choose(PowerChoice choice, int steady, int brief) { Asked.Add($"{choice} {steady}/{brief}"); return _m.Choose(choice, steady, brief); }
         public PowerSettings PowerSettings => _m.PowerSettings;
         public void KeepPower() { }
+        public ISystem More => _m.More; public ExampleSystem Example => (ExampleSystem)_m.More;
         public void ReleasePower() { }
         public bool? FanControl { get; set; } = false;
         public bool FanControlIsOld => false;
@@ -790,8 +791,116 @@ public class PanelTests
             await Press("Bluetooth devices");
             Assert.Contains("Last battery 65 %", AllText(view));
             Picture(window, "Bluetooth");
+            // Removing asks first, and Cancel has the controller.
+            await Press("Headphones");
+            Assert.True(Named("Cancel").IsFocused);
+            await Press("Remove");
+            Assert.Equal("Unpair CC", machine.Example.Asked[^1]);
+            await Press("Add a device");
+            Picture(window, "Bluetooth-add");
+            // One needs an answer, and No is not a pairing.
+            await Press("Example keyboard");
+            Assert.True(AllText(view).Contains("Does the device show 481 516?") && Named("Yes").IsFocused);
+            Picture(window, "Bluetooth-code");
+            await Press("No");
+            Assert.Contains("You said no", AllText(view));
+            await Press("Example keyboard"); await Press("Yes");
+            Assert.Equal("Pair 1-bb", machine.Example.Asked[^1]);
+            Assert.Contains("Your devices", AllText(view));
             view.Press(Pad.B); await Settle(100);
             Assert.True(view.Tab == "Windows" && !view.HasPage);
+        }, machine);
+    }
+
+    [Fact]
+    public Task Windows_settings_stay_in_the_panel()
+    {
+        var machine = new CountingMachine();
+        var asked = machine.Example.Asked;
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(250); }
+            List<string> done = [];
+            view.ChangeAsked += (_, change, what) => { if (change() is null) done.Add(what); view.Show(view.Tab); };
+
+            // Wi-Fi: a wrong password, then the right one, typed with a controller
+            view.Show("Windows"); await Settle(300);
+            await Press("Wi-Fi networks");
+            Assert.Contains("Connected to Example home", AllText(view));
+            Picture(window, "Wifi");
+            await Press("Office");
+            Assert.Contains("needs a work or school account", AllText(view));
+            await Press("Neighbour"); await Settle(100);
+            Assert.True(Named("q").IsFocused && !Named("Connect").IsEffectivelyEnabled);
+            foreach (var k in "wrong") await Press($"{k}");
+            await Press("Space");
+            foreach (var k in "passworx") await Press($"{k}");
+            await Press("Delete"); await Press("d");
+            Assert.DoesNotContain("wrong", AllText(view));
+            Picture(window, "Wifi-keys");
+            await Press("Connect");
+            Assert.True(asked[^1] == "Connect Neighbour wrong password" && AllText(view).Contains("Check the password"));
+            await Press("Neighbour"); await Settle(100);
+            await Press("Shift"); await Press("A"); await Press("Shift");
+            await Press("#+="); await Press("&"); await Press("_"); await Press("abc");
+            // The rest on a real keyboard
+            window.KeyTextInput("ab c123"); await Settle(50);
+            Picture(window, "Wifi-keys-2");
+            await Press("Connect");
+            Assert.Equal("Connect Neighbour A&_ab c123", asked[^1]);
+            Assert.Contains("Connected to Neighbour", AllText(view));
+            await Press("Example phone"); await Press("Forget");
+            Assert.Equal("Forget Example phone", asked[^1]);
+            await Press("Neighbour"); await Press("Disconnect");
+            Assert.Contains("Not connected", AllText(view));
+
+            // Hidden, because location is off
+            machine.Example.Hidden = true;
+            view.Show("Windows"); await Settle(300);
+            await Press("Wi-Fi networks");
+            Picture(window, "Wifi-hidden");
+            await Press("Allow");
+            Assert.Equal(["The networks can be shown"], done);
+
+            await Settle(200);
+            await Press("Windows Update"); await Settle(1200);
+            Assert.Contains("2 updates are waiting", AllText(view));
+            Picture(window, "Updates");
+            await Press("Install");
+            await Press("Windows Update"); await Settle(200);
+            Assert.True(done[^1] == "The updates are installed" && AllText(view).Contains("Restart to finish"));
+            await Press("Restart");
+            Assert.True(Named("Cancel").IsFocused);
+            await Press("Cancel");
+
+            await Press("Apps that start with Windows");
+            Picture(window, "Startup");
+            await Press("Steam");
+            Assert.True(asked[^1] == "Startup Steam False" && Named("Steam").IsFocused);
+            await Press("Example updater");
+            Assert.Equal("Example updater is off", done[^1]);
+
+            view.Show("Windows"); await Settle(300);
+            await Press("Screen off and sleep");
+            Picture(window, "Sleep");
+            await Press("Sleep after "); await Press("Sleep after  1 hour");
+            Assert.True(asked[^1] == "SleepCharger 60" && Named("Sleep after ").IsFocused);
+            view.Press(Pad.B); await Settle(300);
+            await Press("Dark mode");
+            Assert.Equal("Dark True", asked[^1]);
+            Picture(window, "Windows-more");
+            await Press("Time zone");
+            Picture(window, "Zone");
+            view.Press(Pad.Down); view.Press(Pad.A); await Settle(300);
+            Assert.StartsWith("Zone ", asked[^1]);
+
+            view.Show("Screen"); await Settle(300);
+            await Press("Size of text and apps"); await Press("Size of text and apps 125 %");
+            await Press("Night light"); await Press("Night light Always on");
+            Picture(window, "Screen-more");
+            Assert.Equal(["Scale 125", "Night On"], asked[^2..]);
+            Assert.DoesNotContain("Opens in Windows", AllText(view));
         }, machine);
     }
 

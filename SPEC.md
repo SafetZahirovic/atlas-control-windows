@@ -286,13 +286,13 @@ The wish: everything can also be controlled with an external controller. **Rule:
 
 ### Windows settings
 
-The wish: Bluetooth, Wi-Fi and the rest, in the panel. **The everyday ones can be controlled directly. The others open the right page in Windows.**
+The wish: Bluetooth, Wi-Fi and the rest, in the panel, **without going to Windows' own screens.** Only accounts, language and printers still open in Windows.
 
 | Setting | How | Sure? | When |
 |---|---|---|---|
 | Wi-Fi and Bluetooth on or off | [Official function](https://learn.microsoft.com/en-us/uwp/api/windows.devices.radios.radio). Windows may ask for permission once | V: exists | 1 |
-| Choose a Wi-Fi network, type the password | [Official function](https://learn.microsoft.com/en-us/uwp/api/windows.devices.wifi.wifiadapter). Windows asks for **location** permission, since networks can show where you are | V: exists | 2 |
-| Pair, connect and remove Bluetooth devices | Official functions for pairing. Connecting something already paired is harder for some devices | I | 2 |
+| Choose a Wi-Fi network, type the password | **Built,** with [Windows' own functions](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes) and keys in the panel. Windows hides the networks while **location** is off, so the page asks to turn it on. Networks with a work account are not possible | V: hidden on the device | 2 |
+| Pair and remove Bluetooth devices | **Built,** with the official functions. Paired devices connect by themselves; there is no button for it | I | 2 |
 | Volume and microphone | Official functions | I | 1 |
 | Where the sound comes from | No official function known. Other programs use a hidden one | I | 2 |
 | Flight mode | **Built.** No official function known, so the panel turns Wi-Fi and Bluetooth off together | I | 2 |
@@ -300,11 +300,17 @@ The wish: Bluetooth, Wi-Fi and the rest, in the panel. **The everyday ones can b
 | Filtering, MSAA, tessellation, contrast | **Not offered** by Intel's driver on this device. Only CMAA and sharpness are | V: asked the driver | – |
 | HDR | Official function | I | 2 |
 | Sleep, restart, shut down, hibernate after sleep | Official functions | I | 1 |
-| Night light, printers, language, updates, accounts, everything else | [Opens the page](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) in Windows Settings. Desktop mode then controls it | V | 1 |
+| Size of text and apps | **Built.** The way Windows Settings does it, which Microsoft has not documented | I | 2 |
+| Night light | **Built,** our own: the same colours as the picture preset, with less blue. Windows has no function for its own | I | 2 |
+| Windows Update | **Built,** with the [official functions](https://learn.microsoft.com/en-us/windows/win32/wua_sdk/portal-client). No drivers, no previews, and never a restart by itself | I | 2 |
+| Apps that start with Windows | **Built.** Written down the same way as Task Manager does it | I | 2 |
+| Screen off, sleep, dark mode, time zone | **Built** | I | 2 |
+| Accounts, language, printers | [Opens the page](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) in Windows Settings. Desktop mode then controls it | V | 1 |
 
 - **Don't lock yourself out.** Turning off Bluetooth while the controller uses it asks first, and turns it on again after 15 seconds without an answer.
 - **Wi-Fi passwords** go straight to Windows. We never save or log them.
-- We don't copy all of Windows Settings. That would be a lot of work, and would break with updates.
+- **Location** is turned on only when the user presses Allow. How it was is written down, and Back to stock puts it back.
+- The rest are ordinary settings of Windows. They stay without Atlas Control, and Back to stock leaves them.
 
 ### OptiScaler and XeSS
 

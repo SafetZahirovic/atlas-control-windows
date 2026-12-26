@@ -14,6 +14,10 @@ internal static class PowerPlans
 
     public static uint[]? Boost => Read(Cpu, Boosting);
     public static string? SetBoost(uint[] to) => Write(Cpu, Boosting, to);
+    private static readonly Guid Video = new("7516b95f-f776-4464-8c53-06167f40cc99"), ScreenOff = new("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"), Sleeping = new("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
+    /// <summary>Seconds until the screen goes off, and until it sleeps. 0 is never.</summary>
+    public static (uint[] Screen, uint[] Sleep)? Times => Read(Video, ScreenOff) is { } screen && Read(Sleep, Sleeping) is { } sleep ? (screen, sleep) : null;
+    public static string? SetTimes(bool screen, uint[] to) => screen ? Write(Video, ScreenOff, to) : Write(Sleep, Sleeping, to);
     public static uint[]? Hibernate => Read(Sleep, Hibernating);
     public static string? SetHibernate(uint[] to) => Write(Sleep, Hibernating, to);
 
@@ -79,6 +83,12 @@ internal static class PowerPlans
         using (var fast = Registry.LocalMachine.OpenSubKey(Fast, true))
             if (notes?.GetValue("FastStartup") is int before) { if (before < 0) fast?.DeleteValue("HiberbootEnabled", false); else fast?.SetValue("HiberbootEnabled", before); }
         Registry.LocalMachine.DeleteSubKey(Notes, false);
+        TidyNotes();
+    }
+
+    /// <summary>Takes away the place for notes when nothing is in it.</summary>
+    internal static void TidyNotes()
+    {
         using (var ours = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\AtlasControl")) if (ours is not { ValueCount: 0, SubKeyCount: 0 }) return;
         Registry.LocalMachine.DeleteSubKey(@"SOFTWARE\AtlasControl", false);
     }

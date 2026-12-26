@@ -560,7 +560,7 @@ public sealed class PanelView : UserControl
     private Control ScreenPage()
     {
         _refresh = null;
-        return new ScreenTab(_machine, () => Show("Graphics"), () => { _scrim.Opacity = 0; _dark.Stop(); _dark.Start(); }, Settings).Page;
+        return new ScreenTab(_machine, () => Show("Graphics"), () => { _scrim.Opacity = 0; _dark.Stop(); _dark.Start(); }).Page;
     }
 
     private Control ControlsTab()
@@ -663,7 +663,10 @@ public sealed class PanelView : UserControl
     }
 
     private WindowsTab.Panel ForWindows => new(page => { _refresh = null; SetPage(() => Show("Windows"), page); }, PageHead, Settings, ShowServices, ShowBluetooth,
-        () => KeyboardAsked?.Invoke(), () => DesktopModeOn, on => DesktopModeAsked?.Invoke(on), (doing, change, done) => ChangeAsked?.Invoke(doing, change, done), () => Show("Windows"));
+        () => KeyboardAsked?.Invoke(), () => DesktopModeOn, on => DesktopModeAsked?.Invoke(on), (doing, change, done) => ChangeAsked?.Invoke(doing, change, done), () => Show("Windows"), Host);
+
+    /// <summary>What the pages for Windows' own settings need.</summary>
+    private PageHost Host => new(_machine, (back, page, refresh) => { SetPage(back, page); _refresh = refresh; }, PageHead, (doing, change, done) => ChangeAsked?.Invoke(doing, change, done));
 
     private Control WindowsPage()
     {

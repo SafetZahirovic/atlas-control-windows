@@ -247,12 +247,58 @@ public class CoreTests
         Assert.Equal([0, 0, 120, 1], new uint[] { 0, int.MaxValue, 7200, 20 }.Select(WindowsRules.Minutes));
         Assert.Equal(["Never", "30 minutes", "1 hour", "2 hours", "1 h 30 min"], new[] { 0, 30, 60, 120, 90 }.Select(WindowsRules.Time));
         var things = WindowsRules.Merge([("AA", new("Pad", false, 80)), ("aa", new("Pad", true, null)), ("BB", new("", true, 5)), ("CC", new("Buds", false, null))]);
-        Assert.Equal([new("Pad", true, 80), new("Buds", false, null)], things);
+        Assert.Equal([new("Pad", true, 80, "AA"), new("Buds", false, null, "CC")], things);
         Assert.True(new WindowsValues(false, false, 0, 1, true, [], null, null, 0, false).Flight && !new WindowsValues(null, null, 0, 1, true, [], null, null, 0, false).Flight);
         Assert.NotEqual(new WindowsValues(true, true, 0, 1, true, [new("a", "A")], null, null, 0, false).Key(), new WindowsValues(true, true, 0, 1, true, [new("b", "A")], null, null, 0, false).Key());
         var plain = PictureLooks.Ramp(PictureLook.Standard);
         Assert.True(plain.Index().All(x => x.Item == x.Index % 256 * 257));
         Assert.All(Enum.GetValues<PictureLook>(), l => { var r = PictureLooks.Ramp(l); for (var i = 1; i < 768; i++) if (i % 256 != 0) Assert.True(r[i] >= r[i - 1]); });
+    }
+
+    [Fact]
+    public void Wifi_networks_and_what_Windows_saves()
+    {
+        var n = WifiRules.Merge([new("Home", 40, WifiLock.Password, null, false, 7), new("Home", 80, WifiLock.Password, "Home", true, 7), new("", 90, WifiLock.Open, null, false), new("Cafe", 95, WifiLock.Open, null, false, 1)]);
+        Assert.Equal([new("Home", 80, WifiLock.Password, "Home", true, 7), new("Cafe", 95, WifiLock.Open, null, false, 1)], n);
+        Assert.Equal([WifiLock.Open, WifiLock.Password, WifiLock.Password, WifiLock.Work, WifiLock.Open, WifiLock.Work], new[] { 1, 7, 9, 6, 10, 4 }.Select(k => WifiRules.LockOf(true, k)));
+        Assert.True(WifiRules.Fits("12345678") && WifiRules.Fits(new('a', 64)) && !WifiRules.Fits("1234567") && !WifiRules.Fits(new('x', 64)) && !WifiRules.Fits("blåbærsyltetøy"));
+        // Signs that mean something in XML have to come out the same.
+        var x = System.Xml.Linq.XDocument.Parse(WifiRules.Profile(new("A & <B> æ", 50, WifiLock.Password, null, false, 9), "p&<\">'word"));
+        string Get(string name) => x.Descendants().First(e => e.Name.LocalName == name).Value;
+        Assert.Equal(["A & <B> æ", "p&<\">'word", "WPA3SAE", "AES", "passPhrase", "true"], new[] { "name", "keyMaterial", "authentication", "encryption", "keyType", "transitionMode" }.Select(Get));
+        Assert.Equal("A & <B> æ", System.Text.Encoding.UTF8.GetString(Convert.FromHexString(Get("hex"))));
+        Assert.DoesNotContain("sharedKey", WifiRules.Profile(new("Open", 50, WifiLock.Open, null, false, 1), null));
+        // A small change of the signal must not draw the page again.
+        Assert.Equal(new WifiValues(false, [new("A", 80, WifiLock.Open, null, false)]).Key(), new WifiValues(false, [new("A", 83, WifiLock.Open, null, false)]).Key());
+    }
+
+    [Fact]
+    public void Pairing_startup_sizes_and_updates()
+    {
+        // Both numbers are known from Windows' own files.
+        Assert.Equal(new Guid("cdb5efb3-5788-509d-9be1-71ccb8a3362a"), PairRules.TypeId("pinterface({9fc2b0bb-e446-44e2-aa61-9cab8f636af2};b1)"));
+        Assert.Equal("AABBCCDDEEFF", PairRules.Address("Bluetooth#Bluetooth00:11:22:33:44:55-aa:bb:cc:dd:ee:ff"));
+        Assert.Equal(["Pad"], PairRules.Shown([new("x-1", "Pad"), new("y-1", "Pad"), new("x-2", " "), new("x-3", "Bluetooth 11:22:33:44:55:66")]).Select(f => f.Name));
+        Assert.True(PairRules.Wrong(0) is null && PairRules.Wrong(3) is null && PairRules.Wrong(19) is not null);
+
+        Assert.True(StartupRules.IsOn(null) && StartupRules.IsOn(StartupRules.Note(true, DateTime.UtcNow)) && StartupRules.IsOn([6, 0]) && !StartupRules.IsOn(StartupRules.Note(false, DateTime.UtcNow)));
+        Assert.Equal([12, 12], new[] { true, false }.Select(on => StartupRules.Note(on, DateTime.UtcNow).Length));
+        Assert.Equal(["Microsoft Edge", "Steam", "Tool"], new[] { "MicrosoftEdgeAutoLaunch_2FF97580ECC08AB384B1E9FF2FE65839", "Steam", "Tool.lnk" }.Select(StartupRules.Name));
+        Assert.Equal(["Xbox", "Some Tool"], new[] { "Microsoft.GamingApp_8wekyb3d8bbwe", "Maker.SomeTool_abc" }.Select(StartupRules.StoreName));
+
+        // 150 % is recommended, and there is one step above it.
+        var size = SizeRules.From(-2, 0, 1)!.Value;
+        Assert.True(size.Scales.SequenceEqual([100, 125, 150, 175]) && size.Now == 150 && SizeRules.Step(-2, 1, 100) == -2 && SizeRules.Step(-2, 1, 175) == 1 && SizeRules.Step(-2, 1, 200) is null && SizeRules.Step(-2, 1, 111) is null);
+        Assert.True(SizeRules.From(1, 0, 2) is null && SizeRules.From(-2, 0, 40) is null);
+
+        Assert.Equal([true, true, false, false], new[] { 23, 6, 7, 19 }.Select(h => NightRules.IsOn(NightLight.Evening, new(2026, 1, 1, h, 0, 0))));
+        Assert.True(NightRules.IsOn(NightLight.On, DateTime.Now) && !NightRules.IsOn(NightLight.Off, DateTime.Now));
+        var (day, night) = (PictureLooks.Ramp(PictureLook.Standard), PictureLooks.Ramp(PictureLook.Standard, true));
+        Assert.True(night[255] == day[255] && night[511] < day[511] && night[767] < night[511]);
+
+        var u = UpdateRules.Read("update\tOne\r\nupdate\tTwo\r\nrestart\r\ndone\r\n");
+        Assert.True(u.Titles.SequenceEqual(["One", "Two"]) && u.Restart && u.Wrong is null);
+        Assert.True(UpdateRules.Read("").Wrong is not null && UpdateRules.Read("wrong\tNo\n").Wrong == "No");
     }
 
     [Fact]

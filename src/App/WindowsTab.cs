@@ -7,14 +7,14 @@ using Avalonia.Threading;
 
 namespace AtlasControl;
 
-/// <summary>The settings of Windows that are used every day. The rest opens in Windows.</summary>
+/// <summary>The settings of Windows that are used every day.</summary>
 internal sealed class WindowsTab
 {
     /// <summary>How long Bluetooth stays off without an answer, when something was connected.</summary>
     private const int Seconds = 15;
 
     /// <summary>What the tab needs from the panel.</summary>
-    public sealed record Panel(Action<Control> Open, Func<string, string, Control> Head, Func<string, string?, string, Button> Settings, Action Services, Action Bluetooth, Action Keyboard, Func<bool> DesktopOn, Action<bool> Desktop, Action<string, Func<string?>, string> Ask, Action Again);
+    public sealed record Panel(Action<Control> Open, Func<string, string, Control> Head, Func<string, string?, string, Button> Settings, Action Services, Action Bluetooth, Action Keyboard, Func<bool> DesktopOn, Action<bool> Desktop, Action<string, Func<string?>, string> Ask, Action Again, PageHost Host);
 
     private readonly IMachine _machine;
     private readonly Panel _panel;
@@ -57,7 +57,7 @@ internal sealed class WindowsTab
         }
         finally { _busy--; _one.Release(); }
         // Drawn only when something is different, and never under a finger on the slider.
-        var key = $"{_now.Key()} {string.Join("|", _things)} {_wrong} {_back} {_panel.DesktopOn()}";
+        var key = $"{_now.Key()} {string.Join("|", _things)} {_wrong} {_back} {_panel.DesktopOn()} {_machine.More.Dark} {_machine.More.TimeZone}";
         if (_busy > 0 || _loud || key == _shown) return;
         _shown = key;
         Show(_now);
@@ -160,9 +160,11 @@ internal sealed class WindowsTab
         if (sound.Count > 0) parts.Add(Ui.CardOf(sound));
 
         parts.Add(Ui.CardOf(
-            _panel.Settings("Wi-Fi networks", null, "network-wifi"),
+            Named(Ui.GoRow("Wi-Fi networks", null, () => new WifiPage(_panel.Host, _panel.Again).Open()), "Wi-Fi networks"),
             Named(Ui.GoRow("Bluetooth devices", null, _panel.Bluetooth), "Bluetooth devices")));
-        var rows = new List<Control>();
+        var more = _machine.More;
+        parts.Add(Ui.Head("Sleep"));
+        var rows = new List<Control> { Go("Screen off and sleep", null, () => new SleepPage(_panel.Host, _panel.Again).Open()) };
         if (v.Hibernate is { } after)
         {
             var times = WindowsRules.HibernateAfter.Append(after).Distinct().Order().Select(m => (m, WindowsRules.Time(m))).ToList();
@@ -173,9 +175,18 @@ internal sealed class WindowsTab
                 else _ = Do(() => _machine.SetHibernate(minutes));
             }, v.HibernateReady ? "Uses no battery, and starts slower. Never start Linux while Windows hibernates." : "Uses no battery, but several GB on the disk. Windows asks for administrator rights. Never start Linux while Windows hibernates.")));
         }
-        rows.Add(Named(Ui.GoRow("Windows services", "What runs, the risk and the memory", _panel.Services), "Windows services"));
-        rows.Add(_panel.Settings("More Windows settings", "Printers, language, updates", ""));
         parts.Add(Ui.CardOf(rows));
+        parts.Add(Ui.Head("System"));
+        var system = new List<Control>
+        {
+            Go("Windows Update", null, Updates),
+            Go("Apps that start with Windows", null, () => new StartupPage(_panel.Host, _panel.Again).Open()),
+            Go("Windows services", "What runs, the risk and the memory", _panel.Services)
+        };
+        if (more.Dark is { } dark) system.Add(Ui.Row("Dark mode", "For Windows and apps", Named(Ui.Switch(dark, on => { _wrong = null; _ = Do(() => more.SetDark(on)); }), "Dark mode")));
+        system.Add(Go("Time zone", more.TimeZone, () => ZonePage.Open(_panel.Host, _panel.Again)));
+        system.Add(_panel.Settings("Accounts, language and printers", "These open in Windows", ""));
+        parts.Add(Ui.CardOf(system));
 
         var leave = new UniformGrid { Rows = 1, ColumnSpacing = 6 };
         leave.Children.Add(Leave("Sleep", () => _panel.Ask("", () => _machine.Leave(Leaving.Sleep), "")));
@@ -183,6 +194,8 @@ internal sealed class WindowsTab
         leave.Children.Add(Leave("Shut down", () => Sure("Shut down", Leaving.ShutDown)));
         parts.Add(leave);
         return parts;
+        Button Go(string name, string? sub, Action press) => Named(Ui.GoRow(name, sub, press), name);
+        void Updates() => new UpdatesPage(_panel.Host, _panel.Again, () => Sure("Restart", Leaving.Restart)).Open();
         Button Leave(string name, Action press) { var b = Named(Ui.Button(name, press), name); b.HorizontalAlignment = HorizontalAlignment.Stretch; return b; }
         // "Speakers (Realtek(R) Audio)" is too long for the button.
         static string Short(string name) => name.IndexOf(" (", StringComparison.Ordinal) is > 0 and var i ? name[..i] : name;
@@ -203,14 +216,10 @@ internal sealed class WindowsTab
         if (_things.Count > 0)
         {
             parts.Add(Ui.Head("Your devices"));
-            parts.Add(Ui.CardOf(_things.Select(t =>
-            {
-                var battery = t.Battery is { } b ? $"{b} %" : null;
-                return Ui.Row(t.Name, t.Connected ? "Connected" : "Not connected", battery is null ? null : Ui.Text(t.Connected ? $"Battery {battery}" : $"Last battery {battery}", 13, Ui.Dim));
-            })));
+            parts.Add(Ui.CardOf(_things.Select(t => Named(Ui.GoRow(t.Name, (t.Connected ? "Connected" : "Not connected") + (t.Battery is { } b ? $"  ·  {(t.Connected ? "Battery" : "Last battery")} {b} %" : ""), () => PairPage.Device(_panel.Host, t, _panel.Bluetooth)), t.Name))));
         }
         else parts.Add(Ui.Note("No devices are paired yet."));
-        parts.Add(Ui.CardOf(_panel.Settings("Add or remove a device", "Opens Windows' own page", "bluetooth")));
+        if (on) parts.Add(Ui.CardOf(Named(Ui.GoRow("Add a device", null, () => new PairPage(_panel.Host, _panel.Bluetooth).Open()), "Add a device")));
         parts.Add(Ui.Note("If something is connected when you turn Bluetooth off, it goes on again after 15 seconds without an answer. So you never lose your controller."));
         return parts;
     }

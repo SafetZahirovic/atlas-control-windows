@@ -12,7 +12,7 @@ internal sealed class ScreenTab
     private const int Seconds = 15;
     private readonly IMachine _machine;
     private readonly Action _limit, _bright;
-    private readonly Func<string, string?, string, Control> _settings;
+    private ScreenMore? _more;
     private readonly StackPanel _page = new() { Spacing = 8 };
     private readonly SemaphoreSlim _one = new(1, 1);
     private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -24,10 +24,9 @@ internal sealed class ScreenTab
 
     /// <param name="limit">Goes to the FPS limit.</param>
     /// <param name="bright">Asked while the brightness changes, so that nothing is darkened.</param>
-    /// <param name="settings">A row that opens a page of Windows.</param>
-    public ScreenTab(IMachine machine, Action limit, Action bright, Func<string, string?, string, Control> settings)
+    public ScreenTab(IMachine machine, Action limit, Action bright)
     {
-        (_machine, _limit, _bright, _settings) = (machine, limit, bright, settings);
+        (_machine, _limit, _bright) = (machine, limit, bright);
         _wait.Tick += (_, _) => { if (--_seconds <= 0) Undo(); else if (_left is not null) _left.Text = Left; };
         _ = Do(() => null);
     }
@@ -41,8 +40,8 @@ internal sealed class ScreenTab
         await _one.WaitAsync();
         try
         {
-            var (wrong, now) = await Task.Run(() => (change(), _machine.ReadScreen()));
-            _wrong = wrong;
+            var (wrong, now, more) = await Task.Run(() => (change(), _machine.ReadScreen(), _machine.More.ReadScreen()));
+            (_wrong, _more) = (wrong, more);
             Show(now);
         }
         finally { _one.Release(); }
@@ -117,6 +116,7 @@ internal sealed class ScreenTab
             if (rates.Count > 5) rows.Add(Ui.Row("Refresh rate", null, new Drop("Refresh rate", [.. rates.Select(r => (r, $"{r} Hz"))], now.Hz, $"{now.Hz} Hz", r => Change(now with { Hz = r }, s))));
             else rows.Add(Ui.Row("Refresh rate", "In Hz", Ui.Segment("Refresh rate", rates.Select(r => (r, $"{r}")), now.Hz, r => Change(now with { Hz = r }, s), small: true)));
         }
+        if (_more is { Scales.Count: > 1 } m2) rows.Add(Ui.Row("Size of text and apps", null, new Drop("Size of text and apps", [.. m2.Scales.Select(z => (z, $"{z} %"))], m2.Scale, $"{m2.Scale} %", to => _ = Do(() => _machine.More.SetScale(to)), "Some programs need a restart to look sharp.")));
         if (rows.Count > 0) parts.Add(Ui.CardOf(rows));
 
         parts.Add(Ui.Head("Smoothness"));
@@ -129,12 +129,23 @@ internal sealed class ScreenTab
             parts.Add(Ui.CardOf(Ui.Row("Variable refresh rate (VRR)", v.On ? $"Now {v.From} to {v.To} Hz" : "The screen always runs at its full rate", use), limit));
         }
         else parts.Add(Ui.CardOf(limit));
+        parts.Add(Ui.Head("Picture"));
+        var picture = new List<Control>();
         if (s.BuiltIn)
         {
-            parts.Add(Ui.Head("Picture"));
             var look = (int)_machine.PowerSettings.Picture;
-            parts.Add(Ui.CardOf(Ui.Row("Picture preset", "For the built-in screen", new Drop("Picture preset", PictureLooks.Names, look, PictureLooks.Names[look].Name, to => _ = Do(() => _machine.SetPicture((PictureLook)to)), "Not used in HDR, and some games set their own."))));
+            picture.Add(Ui.Row("Picture preset", "For the built-in screen", new Drop("Picture preset", PictureLooks.Names, look, PictureLooks.Names[look].Name, to => _ = Do(() => _machine.SetPicture((PictureLook)to)), "Not used in HDR, and some games set their own.")));
         }
+        (int, string)[] nights = [(0, "Off"), (1, "Always on"), (2, $"{NightRules.From}:00 to {NightRules.To}:00")];
+        var night = (int)_machine.More.Night;
+        picture.Add(Ui.Row("Night light", "Warmer, with less blue", new Drop("Night light", nights, night, nights[night].Item2, to => _ = Do(() => _machine.More.SetNight((NightLight)to)), "Atlas Control does this itself, while it runs. Not used in HDR.")));
+        if (_more?.Hdr is { } hdr)
+        {
+            var use = Ui.Switch(hdr, on => _ = Do(() => _machine.SetHdr(on)));
+            AutomationProperties.SetName(use, "HDR");
+            picture.Add(Ui.Row("HDR", null, use));
+        }
+        parts.Add(Ui.CardOf(picture));
         if (_machine.Info.IsAtlas8)
         {
             parts.Add(Ui.Head("TV or monitor"));
@@ -144,8 +155,6 @@ internal sealed class ScreenTab
             docked.IsEnabled = p.Choice != PowerChoice.None;
             parts.Add(Ui.CardOf(Ui.Row("Power when docked", p.Choice == PowerChoice.None ? "Choose a power mode first" : p.IsDocked ? "Connected now" : "None connected now", docked)));
         }
-        parts.Add(Ui.Head("Opens in Windows"));
-        parts.Add(Ui.CardOf(_settings("Size of text and apps", _machine.Screen() is { } size ? $"Now {size.ScalePercent} %" : null, "display"), _settings("Night light", null, "nightlight"), _settings("HDR", null, "display-hdr")));
         _page.Children.Clear();
         _page.Children.AddRange(parts);
         var fresh = _fresh;

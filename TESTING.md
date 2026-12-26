@@ -211,6 +211,12 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 - **Windows services** with low or medium risk have a switch. How each one was is written down first, and "Turn all back on" uses that. A service that something important needs is refused.
 - **Restart** and **Shut down** ask once more. **Sleep** turns the screen off, and the device then goes to sleep by itself.
 - **App settings > Back to stock** undoes what the app changed, and closes it.
+- **Wi-Fi networks** needs location, because Windows hides the networks without it. **Allow** turns it on for apps and programs, and Windows asks for administrator rights. Back to stock puts it back. The password goes straight to Windows, and a wrong one isn't kept.
+- **Bluetooth devices > Add a device** finds what is in pairing mode. If a code is needed, the panel shows it or asks for it.
+- **Windows Update** looks by itself when you open the page, and installs only when you press **Install**. It never restarts by itself. Drivers and previews are left out.
+- **Apps that start with Windows** does the same as Task Manager. Nothing is removed.
+- **Night light** (in the Screen tab) is our own, so turn Windows' own one off. It stops when Atlas Control closes.
+- `AtlasControl.exe --system-try <file>` tries these and puts them back. Wi-Fi is only read, nothing is paired, and no update is installed.
 - `AtlasControl.exe --windows-try <file>` tries sound, picture, CPU boost, hibernate time and Bluetooth, and puts them back. Bluetooth is only tried when nothing is connected, and Wi-Fi is only read.
 
 ## Screen

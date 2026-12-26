@@ -286,7 +286,7 @@ internal sealed partial class WindowsMachine : IMachine
         _keys = null;
         _blowing?.Dispose();
         _blowing = null;
-        if (PowerSettings.Picture != PictureLook.Standard) Picture.SetLook(PictureLook.Standard);
+        if (_coloured) Picture.SetLook(PictureLook.Standard);
         if (PowerSettings.FpsLimit > 0) SetFpsLimit(0);
         if (PowerSettings.LimiterIsOurs && Rtss.CloseIfFree()) PowerSettings.LimiterIsOurs = false;
         PowerSettings.Fans = FanChoice.Automatic;
@@ -569,11 +569,18 @@ internal sealed partial class WindowsMachine : IMachine
 
     public string? SetPicture(PictureLook look) => Change($"Picture {look}", () =>
     {
-        if (Picture.SetLook(look) is { } wrong) return wrong;
+        if (Picture.SetLook(look, Night) is { } wrong) return wrong;
+        _coloured = true;
         PowerSettings.Picture = look;
         Settings.Save(PowerSettings);
         return null;
     });
+
+    /// <summary>If this app changed the colours, and has to put them back.</summary>
+    private volatile bool _coloured;
+    private bool Night => NightRules.IsOn(PowerSettings.Night, DateTime.Now);
+    private SystemSettings? _system;
+    public ISystem More => _system ??= new(PowerSettings, Change, () => { _coloured = true; return ShowColours(); });
 
     public OptiScaler Opti { get; } = new(OptiPackage.Libraries, OptiPackage.Keep, OptiPackage.Running);
     public string? OptiStep { get; private set; }
@@ -608,8 +615,19 @@ internal sealed partial class WindowsMachine : IMachine
     /// <summary>Windows forgets the picture with a restart. Another screen gets its own colours back.</summary>
     private void KeepPicture()
     {
-        if (PowerSettings.Picture == PictureLook.Standard || !ScreenSettings.BuiltIn()) return;
-        if (Picture.SetLook(PowerSettings.Picture) is { } wrong) Once($"Picture: {wrong}");
+        if (!_coloured && PowerSettings.Picture == PictureLook.Standard && !Night) return;
+        if (ShowColours() is { } wrong) Once($"Picture: {wrong}");
+    }
+
+    /// <summary>The preset is for the built-in screen, and the night light for every screen.</summary>
+    private string? ShowColours()
+    {
+        var (look, night) = (ScreenSettings.BuiltIn() ? PowerSettings.Picture : PictureLook.Standard, Night);
+        // Another screen without the night light keeps its own colours.
+        if (look == PictureLook.Standard && !night && !_coloured) return null;
+        var wrong = Picture.SetLook(look, night);
+        if (wrong is null) _coloured = look != PictureLook.Standard || night;
+        return wrong;
     }
 
     public string? BackToStock()
@@ -621,6 +639,7 @@ internal sealed partial class WindowsMachine : IMachine
         List<string> admin = [];
         if (ServiceSwitch.Off.Length > 0) admin.Add("services");
         if (PowerPlans.HibernateIsOurs) admin.Add("hibernate");
+        if (Wifi.LocationIsOurs) admin.Add("location");
         if (Acer is AcerState.Off or AcerState.PartlyOff) admin.Add("acer");
         if (FanService.IsInstalled) admin.Add("fans");
         if (ButtonSwitch.IsOn == true) admin.Add("button");
@@ -637,6 +656,8 @@ internal sealed partial class WindowsMachine : IMachine
         }
         if (PowerSettings.BoostBefore is not null) Note(SetCpuBoost(true));
         if (PowerSettings.HibernateBefore is { } h) { Note(PowerPlans.SetHibernate(h)); PowerSettings.HibernateBefore = null; }
+        if (PowerSettings.LocationBefore is { } mine) { Wifi.SetMine(mine); PowerSettings.LocationBefore = null; }
+        PowerSettings.Night = NightLight.Off;
         if (PowerSettings.Picture != PictureLook.Standard) Note(SetPicture(PictureLook.Standard));
         if (PowerSettings.VrrBefore is not null && ReadScreen().Vrr is { On: false }) Note(SetVrr(true));
         if (NotAllowed is null)
@@ -659,7 +680,7 @@ internal sealed partial class WindowsMachine : IMachine
         foreach (var part in parts)
             if (part switch
                 {
-                    "services" => ServiceSwitch.AllBack(), "hibernate" => PowerPlans.AllowHibernate(false), "acer" => AcerSoftware.Set(true), "fans" => FanService.Set(false),
+                    "services" => ServiceSwitch.AllBack(), "hibernate" => PowerPlans.AllowHibernate(false), "location" => Wifi.SetLocation(false), "acer" => AcerSoftware.Set(true), "fans" => FanService.Set(false),
                     "button" => ButtonSwitch.Set(false), "frames" => FrameAccess.Set(false, user), "limiter" => Rtss.SetUp(false, user), _ => 99
                 } is var code and not 0) wrong = code;
         return wrong;

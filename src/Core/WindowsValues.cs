@@ -16,7 +16,8 @@ public sealed record WindowsValues(bool? Wifi, bool? Bluetooth, int InUse, int? 
 public sealed record SoundOutput(string Id, string Name);
 
 /// <summary>A device that is paired with Bluetooth.</summary>
-public sealed record BluetoothThing(string Name, bool Connected, int? Battery);
+/// <param name="Address">Its number, like AABBCCDDEEFF.</param>
+public sealed record BluetoothThing(string Name, bool Connected, int? Battery, string Address = "");
 
 public static class WindowsRules
 {
@@ -28,7 +29,7 @@ public static class WindowsRules
     /// <summary>The same device can be there twice, once for each kind of Bluetooth.</summary>
     public static List<BluetoothThing> Merge(IEnumerable<(string Id, BluetoothThing Thing)> found) => found
         .Where(f => f.Thing.Name.Length > 0).GroupBy(f => f.Id, StringComparer.OrdinalIgnoreCase)
-        .Select(g => new BluetoothThing(g.First().Thing.Name, g.Any(f => f.Thing.Connected), g.Select(f => f.Thing.Battery).FirstOrDefault(b => b is not null)))
+        .Select(g => new BluetoothThing(g.First().Thing.Name, g.Any(f => f.Thing.Connected), g.Select(f => f.Thing.Battery).FirstOrDefault(b => b is not null), g.Key))
         .OrderByDescending(t => t.Connected).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
 }
 
@@ -39,7 +40,8 @@ public static class PictureLooks
 {
     public static readonly (int Value, string Name)[] Names = [(0, "Standard"), (1, "Warm"), (2, "Cool"), (3, "Brighter shadows")];
 
-    public static ushort[] Ramp(PictureLook look)
+    /// <param name="night">With much less blue.</param>
+    public static ushort[] Ramp(PictureLook look, bool night = false)
     {
         var (red, green, blue, gamma) = look switch
         {
@@ -48,6 +50,7 @@ public static class PictureLooks
             PictureLook.DarkParts => (1.0, 1.0, 1.0, 0.82),
             _ => (1.0, 1.0, 1.0, 1.0)
         };
+        if (night) (green, blue) = (green * 0.84, blue * 0.62);
         var to = new ushort[768];
         foreach (var (part, most) in new[] { red, green, blue }.Index())
             for (var i = 0; i < 256; i++) to[part * 256 + i] = (ushort)Math.Round(65535 * most * Math.Pow(i / 255.0, gamma));

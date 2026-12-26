@@ -61,6 +61,9 @@ public sealed class PowerSettings
     /// <summary>When Windows hibernated before it was changed here, in seconds, with and without the charger.</summary>
     public uint[]? HibernateBefore { get; set; }
     public PictureLook Picture { get; set; }
+    public NightLight Night { get; set; }
+    /// <summary>If this user let programs know the location before it was allowed here for the Wi-Fi networks.</summary>
+    public string?[]? LocationBefore { get; set; }
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

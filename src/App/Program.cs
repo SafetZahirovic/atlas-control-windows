@@ -32,6 +32,10 @@ internal static class Program
         if (args is ["--service", "on" or "off", var service]) return ServiceSwitch.Set(service, args[1] == "on");
         if (args is ["--services-back"]) return ServiceSwitch.AllBack();
         if (args is ["--hibernate", "on" or "off"]) return PowerPlans.AllowHibernate(args[1] == "on");
+        if (args is ["--location", "on" or "off"]) return Wifi.SetLocation(args[1] == "on");
+        if (args is ["--startup", "on" or "off", var place, var starts]) return Startup.SetForAll(place, starts, args[1] == "on");
+        if (args is ["--updates", "look" or "install"]) return Updates.Run(args[1] == "install");
+        if (args is ["--system-try", var system]) return SystemTry.Run(system);
         if (args is ["--stock", var who, .. var parts]) return WindowsMachine.Stock(who, parts);
         if (args is ["--optiscaler-look", var games]) return OptiPackage.LookAtAll(games);
         if (args is ["--optiscaler-try", var opti, var library]) return OptiPackage.Try(opti, library);

@@ -23,6 +23,7 @@ internal static class Settings
             s.FpsLimit = Core.FpsLimit.Clean(s.FpsLimit);
             if (!Enum.IsDefined(s.Docked)) s.Docked = PowerChoice.None;
             if (!Enum.IsDefined(s.Picture)) s.Picture = PictureLook.Standard;
+            if (!Enum.IsDefined(s.Night)) s.Night = NightLight.Off;
             if (s.BoostBefore is { Length: not 2 }) s.BoostBefore = null;
             if (s.HibernateBefore is { Length: not 2 }) s.HibernateBefore = null;
             if (!Enum.IsDefined(s.Fans)) s.Fans = FanChoice.Automatic;

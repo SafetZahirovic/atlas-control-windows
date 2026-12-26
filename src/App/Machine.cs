@@ -135,6 +135,8 @@ public interface IMachine
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
     string ToggleKeyboard();
     void OpenSettings(string page);
+    /// <summary>Wi-Fi networks, pairing, updates and more of Windows. Not for the window's own thread.</summary>
+    ISystem More { get; }
     IReadOnlyList<string> Details();
     /// <summary>If the Predator button leaves PredatorSense closed. Null when that can't be set here.</summary>
     bool? OnlyAtlasControl { get; }
@@ -248,6 +250,7 @@ public sealed class ExampleMachine : IMachine
     public string? SetVrr(bool on) { _screen = _screen with { Vrr = new(on, on ? 48 : 120, 120) }; return null; }
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }
+    public ISystem More { get; } = new ExampleSystem();
     public IReadOnlyList<string> Details() => ["Example"];
     public bool? OnlyAtlasControl { get; private set; } = false;
     public string? SetOnlyAtlasControl(bool on) { OnlyAtlasControl = on; return null; }
@@ -255,7 +258,7 @@ public sealed class ExampleMachine : IMachine
     public WindowsValues Windows { set => _windows = value; }
     public WindowsValues ReadWindows() => _windows;
     public string? SetRadios(bool? wifi, bool? bluetooth) { _windows = _windows with { Wifi = wifi ?? _windows.Wifi, Bluetooth = bluetooth ?? _windows.Bluetooth, InUse = bluetooth == false ? 0 : _windows.InUse }; return null; }
-    public List<BluetoothThing> BluetoothThings() => [new("Wireless controller", _windows.InUse > 0, 80), new("Headphones", false, 65), new("Keyboard", false, null)];
+    public List<BluetoothThing> BluetoothThings() => [new("Wireless controller", _windows.InUse > 0, 80, "AA"), new("Headphones", false, 65, "CC"), new("Keyboard", false, null, "DD")];
     public string? SetVolume(int percent) { _windows = _windows with { Volume = percent }; return null; }
     public string? SetMicrophone(bool on) { _windows = _windows with { Microphone = on }; return null; }
     public string? SetOutput(string id) { _windows = _windows with { Output = id }; return null; }

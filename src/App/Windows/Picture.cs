@@ -28,7 +28,29 @@ internal static unsafe class Picture
         fixed (uint* p = get) return DisplayConfigGetDeviceInfo(p) == 0 ? get[5] : null;
     }
 
-    private static (uint, uint, uint)? Target()
+    // -3 reads the size of text and apps, and -4 sets it. Windows Settings uses the same, but Microsoft has not documented it.
+    private static int[]? Sizes()
+    {
+        if (Target(true) is not { } s) return null;
+        var get = Head(unchecked((uint)-3), 32, s);
+        fixed (uint* p = get) return DisplayConfigGetDeviceInfo(p) == 0 ? [(int)get[5], (int)get[6], (int)get[7]] : null;
+    }
+
+    public static (int[] Scales, int Now)? Scale => Sizes() is [var least, var now, var most] ? SizeRules.From(least, now, most) : null;
+
+    public static string? SetScale(int percent)
+    {
+        if (Target(true) is not { } s || Sizes() is not [var least, _, var most]) return "it can't be read";
+        if (SizeRules.Step(least, most, percent) is not { } step) return "this screen doesn't have that size";
+        var set = Head(unchecked((uint)-4), 24, s);
+        set[5] = unchecked((uint)step);
+        int error;
+        fixed (uint* p = set) error = DisplayConfigSetDeviceInfo(p);
+        return error != 0 ? $"Windows says {error}" : Scale?.Now == percent ? null : "Windows kept the old size";
+    }
+
+    /// <param name="source">The picture itself, else the screen that shows it.</param>
+    private static (uint, uint, uint)? Target(bool source = false)
     {
         // 2 is only what is in use. A path has 72 bytes, a mode 64.
         if (GetDisplayConfigBufferSizes(2, out var paths, out var modes) != 0 || paths == 0) return null;
@@ -38,19 +60,19 @@ internal static unsafe class Picture
         for (var i = 0; i < paths; i++)
         {
             var mode = p[18 * i + 3];
-            if (mode < modes && m[16 * mode] == 1 && m[16 * mode + 7] == 0 && m[16 * mode + 8] == 0) return (p[18 * i + 5], p[18 * i + 6], p[18 * i + 7]);
+            if (mode < modes && m[16 * mode] == 1 && m[16 * mode + 7] == 0 && m[16 * mode + 8] == 0) return source ? (p[18 * i], p[18 * i + 1], p[18 * i + 2]) : (p[18 * i + 5], p[18 * i + 6], p[18 * i + 7]);
         }
         return null;
     }
 
     /// <summary>Windows forgets it with a restart, and sometimes with another resolution.</summary>
-    public static string? SetLook(PictureLook look)
+    public static string? SetLook(PictureLook look, bool night = false)
     {
         var dc = GetDC(0);
         if (dc == 0) return "there is no screen";
         try
         {
-            var ramp = PictureLooks.Ramp(look);
+            var ramp = PictureLooks.Ramp(look, night);
             if (!SetDeviceGammaRamp(dc, ramp)) return "Windows didn't allow it";
             var now = new ushort[768];
             // The graphics card can round a little.

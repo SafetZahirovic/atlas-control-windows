@@ -77,15 +77,15 @@ internal static unsafe class Radios
         }
     }
 
-    private static nint Slot(nint thing, int number) => (*(nint**)thing)[number];
-    private static void Check(int error) => Marshal.ThrowExceptionForHR(error);
+    internal static nint Slot(nint thing, int number) => (*(nint**)thing)[number];
+    internal static void Check(int error) => Marshal.ThrowExceptionForHR(error);
 
-    private static void Wait(nint asked)
+    internal static void Wait(nint asked, int most = 10000)
     {
         Check(Marshal.QueryInterface(asked, in _info, out var info));
         try
         {
-            for (var end = Environment.TickCount64 + 10000; ; Thread.Sleep(10))
+            for (var end = Environment.TickCount64 + most; ; Thread.Sleep(10))
             {
                 int status;
                 Check(((delegate* unmanaged<nint, int*, int>)Slot(info, 7))(info, &status));
@@ -129,10 +129,10 @@ internal static unsafe class Radios
         return CM_Get_DevNode_PropertyW(node, ref key, out _, value, ref size, 0) == 0 ? value[..(int)size] : null;
     }
 
-    [DllImport("combase")] private static extern int RoInitialize(int kind);
-    [DllImport("combase")] private static extern int RoGetActivationFactory(nint name, ref Guid kind, out nint made);
-    [DllImport("combase", CharSet = CharSet.Unicode)] private static extern int WindowsCreateString(string text, uint length, out nint made);
-    [DllImport("combase")] private static extern int WindowsDeleteString(nint text);
+    [DllImport("combase")] internal static extern int RoInitialize(int kind);
+    [DllImport("combase")] internal static extern int RoGetActivationFactory(nint name, ref Guid kind, out nint made);
+    [DllImport("combase", CharSet = CharSet.Unicode)] internal static extern int WindowsCreateString(string text, uint length, out nint made);
+    [DllImport("combase")] internal static extern int WindowsDeleteString(nint text);
     [DllImport("cfgmgr32", CharSet = CharSet.Unicode)] private static extern uint CM_Get_Device_ID_List_SizeW(out uint size, string filter, uint flags);
     [DllImport("cfgmgr32", CharSet = CharSet.Unicode)] private static extern uint CM_Get_Device_ID_ListW(string filter, [Out] char[] list, uint size, uint flags);
     [DllImport("cfgmgr32", CharSet = CharSet.Unicode)] private static extern uint CM_Locate_DevNodeW(out uint node, string id, uint flags);

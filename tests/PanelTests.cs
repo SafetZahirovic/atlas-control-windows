@@ -155,12 +155,12 @@ public class PanelTests
             Picture(window, "Power-now");
             Assert.Empty(machine.Asked);
             // Waits for the change itself, because a build machine can be slow.
+            var seen = 0;
             async Task Next(string expected)
             {
-                var count = machine.Asked.Count;
-                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == count && Environment.TickCount64 < end;) await Settle(20);
+                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == seen && Environment.TickCount64 < end;) await Settle(20);
                 var at = view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused);
-                Assert.True(machine.Asked.Count == count + 1 && machine.Asked[^1] == expected,
+                Assert.True(machine.Asked.Count == ++seen && machine.Asked[^1] == expected,
                     $"Expected {expected}, asked: {string.Join(", ", machine.Asked)}. Focus: {at?.GetType().Name} {(at is null ? "" : Avalonia.Automation.AutomationProperties.GetName(at))}");
                 await Settle(100);
             }

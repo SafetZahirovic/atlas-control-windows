@@ -39,7 +39,7 @@ public sealed class PanelView : UserControl
 
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
     public event Action? OverlayChanged, TabShown;
-    public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked;
+    public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked, LimiterAsked;
     public bool DesktopModeOn { get; set; }
 
     public PanelView(IMachine machine)
@@ -533,7 +533,7 @@ public sealed class PanelView : UserControl
             Ui.Head("Games"),
             Ui.CardOf([Ui.Row("Pause the game while this is open", "So it doesn't react to the buttons you press here", Ui.Switch(_machine.PowerSettings.PauseGames, _machine.SetPauseGames))]),
             gameRow,
-            Ui.Note("Picture and sound stop until you close the panel. Leave out online games, because a long pause can disconnect you. Games with known anti-cheat are never paused.")
+            Ui.Note("Off unless you turn it on. Picture and sound stop until you close the panel. If a game crashes after a pause, turn it off. Leave out online games, because a long pause can disconnect you. Games with known anti-cheat are never paused.")
         ];
         var keys = Ui.Switch(false, _ => { });
         var keyNote = Ui.Note("");
@@ -586,7 +586,7 @@ public sealed class PanelView : UserControl
 
     private Control Graphics()
     {
-        var tab = new GraphicsTab(_machine);
+        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on));
         _refresh = tab.Refresh;
         return tab.Page;
     }

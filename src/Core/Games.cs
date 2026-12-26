@@ -23,6 +23,13 @@ public static class Games
         "cs2", "dota2", "cod", "Overwatch", "VALORANT-Win64-Shipping", "League of Legends", "RobloxPlayerBeta", "destiny2", "Wow", "WowClassic", "ffxiv_dx11", "PathOfExileSteam", "PathOfExile", "r5apex", "r5apex_dx12", "FortniteClient-Win64-Shipping"
     };
 
+    public static IEnumerable<string> OnlineNames => Online;
+
+    public const string HasGuard = "It has anti-cheat", PlaysOnline = "Online game";
+
+    /// <summary>If other programs should stay out of this game.</summary>
+    public static bool Protected(GameBehind game) => game.Never is HasGuard or PlaysOnline;
+
     private static readonly string[] Guards = ["EasyAntiCheat", "BattlEye", "BEClient", "BEService", "start_protected_game", "AntiCheat", "GameGuard", "XIGNCODE", "mhyprot", "HoYoKProtect", "equ8", "PunkBuster"];
 
     /// <param name="fills">If it fills the screen and reads controllers. Only asked for programs outside the known game folders.</param>

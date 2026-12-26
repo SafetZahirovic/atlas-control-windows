@@ -85,6 +85,32 @@ public class CoreTests
     }
 
     [Fact]
+    public void Fps_limit_takes_only_what_it_should()
+    {
+        Assert.Equal((0, 0, 20, 120, 0, 0), (FpsLimit.Clean(0), FpsLimit.Clean(19), FpsLimit.Clean(20), FpsLimit.Clean(120), FpsLimit.Clean(121), FpsLimit.Clean(-30)));
+        Assert.All(FpsLimit.Quick, f => Assert.True(FpsLimit.Allowed(f)));
+        Assert.All(new[] { FpsLimit.Rtss, FpsLimit.Runtime }, f =>
+        {
+            Assert.StartsWith("https://", f.From);
+            Assert.Equal(64, f.Sha256.Length);
+            Assert.False(f.Is("something else"u8));
+        });
+        Assert.True((FpsLimit.Rtss with { Sha256 = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD" }).Is("abc"u8));
+        Assert.True(FpsLimit.StaysOut(FpsLimit.StayOut) && FpsLimit.StaysOut("[OSD]\r\nEnableOSD=1\r\n[Hooking]\r\nEnableHooking\t= 0\r\n"));
+        Assert.False(FpsLimit.StaysOut("[Hooking]\r\nEnableHooking=1\r\n") || FpsLimit.StaysOut(""));
+        Assert.Equal("cs2.exe.cfg", FpsLimit.FileFor("cs2"));
+        var task = FpsLimit.Task("S-1-5-21-1", @"C:\A & B\RTSS.exe", "");
+        Assert.Contains(@"<Command>C:\A &amp; B\RTSS.exe</Command>", task);
+        Assert.Contains("<UserId>S-1-5-21-1</UserId>", task);
+        Assert.DoesNotContain("Arguments", task);
+        Assert.Contains("<Arguments>/IM RTSS.exe</Arguments>", FpsLimit.Task("S-1-5-21-1", "taskkill.exe", "/IM RTSS.exe"));
+        // Pausing a game is the user's choice, and so is a limit.
+        Assert.False(new PowerSettings().PauseGames);
+        Assert.Equal(0, new PowerSettings().FpsLimit);
+        Assert.True(Games.Protected(new("x", false, false, Games.HasGuard)) && !Games.Protected(new("x", false, false, "Windows doesn't allow it")));
+    }
+
+    [Fact]
     public void Buttons_can_be_keyboard_keys()
     {
         Assert.Equal(PadKeys.All.Length, PadKeys.All.Select(k => k.Code).Distinct().Count());

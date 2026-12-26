@@ -42,6 +42,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.AcerAsked += Acer;
         _view.OverlayChanged += _overlay.Apply;
         _view.FrameRightAsked += FrameRights;
+        _view.LimiterAsked += Limiter;
         _view.TabShown += Preview;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
@@ -88,6 +89,18 @@ public sealed class Controller(IMachine machine, Action exit)
         // Nothing else would show that it worked.
         if (s.Level == 0 || !_overlay.IsVisible) Toast.Show(s.Level == 0 ? "The overlay is off" : $"Overlay level {s.Level}", s.Level == 0 ? "M1 + LB turns it on" : "It shows in games");
         if (_open && _view!.Tab == "Overlay") _view.Show("Overlay");
+    }
+
+    private async void Limiter(bool on)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        if (on) Toast.Show("Setting up the FPS limit", "Say yes to Windows. It can take a minute");
+        var wrong = await Task.Run(() => machine.SetUpLimiter(on));
+        Log.Add($"RTSS set up, {(on ? "on" : "off")}: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is not null ? "Nothing changed" : on ? "The FPS limit is ready" : "The FPS limit is gone", wrong ?? (on ? "Choose it under Graphics" : "RTSS itself is still installed"));
     }
 
     private async void FrameRights(bool on)

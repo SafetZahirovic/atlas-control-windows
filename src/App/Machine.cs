@@ -14,7 +14,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
 /// <summary>If this user may hear about frames. Had: also without this app. Ours: this app asked for it.</summary>
 public enum FrameRight { No, AfterSignIn, Ours, Had }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad, SetGraphics, SetOwnGraphics and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad, SetGraphics, SetFpsLimit, SetOwnGraphics and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -66,6 +66,15 @@ public interface IMachine
     string? SetGraphics(GraphicsField field, int value);
     /// <summary>Gives the game behind the panel settings of its own, or makes it the same as all games again.</summary>
     string? SetOwnGraphics(bool on);
+    /// <summary>If RTSS is there for the FPS limit.</summary>
+    LimiterState Limiter { get; }
+    /// <summary>Downloads and installs what is missing and sets RTSS up, or takes the setup away. Returns what went wrong, or null.</summary>
+    string? SetUpLimiter(bool on);
+    /// <summary>For all games. 0 is no limit. Returns what went wrong, or null. Not for the window's own thread.</summary>
+    string? SetFpsLimit(int fps);
+    /// <summary>If RTSS stays out of the game behind the panel. Null without a game or RTSS.</summary>
+    bool? LimiterStaysOut { get; }
+    string? SetLimiterStaysOut(bool on);
     AcerState Acer { get; }
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
@@ -168,6 +177,12 @@ public sealed class ExampleMachine : IMachine
     public string? SetGraphics(GraphicsField field, int value) { (Game is null || field == GraphicsField.Sharpness ? Graphics : _ownGraphics ?? Graphics)[field] = value; return null; }
     public string? SetOwnGraphics(bool on) { _ownGraphics = on ? new(Graphics) : null; return null; }
     public string? SetFrameRight(bool on) { FrameRight = on ? FrameRight.AfterSignIn : FrameRight.No; return null; }
+    public LimiterState Limiter { get; set; }
+    public string? SetUpLimiter(bool on) { Limiter = on ? LimiterState.Ready : LimiterState.NotSetUp; return null; }
+    public string? SetFpsLimit(int fps) { PowerSettings.FpsLimit = fps; if (fps > 0) Graphics[GraphicsField.FrameLimit] = 0; return null; }
+    private bool _staysOut;
+    public bool? LimiterStaysOut => Game is not null && Limiter == LimiterState.Ready ? _staysOut : null;
+    public string? SetLimiterStaysOut(bool on) { _staysOut = on; return null; }
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
     public bool StartsWithWindows { get; set; }

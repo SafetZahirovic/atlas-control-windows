@@ -149,6 +149,20 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 | M1 + RB as Nothing | The keyboard doesn't open any more |
 | Right stick press as F10, under Buttons | The game gets F10, and no stick press |
 
+## FPS limit
+
+**Graphics > FPS limit > Set up** gets what is missing: RTSS from Guru3D (18 MB) and a runtime from Microsoft. Windows asks for administrator rights once. **Remove** takes the setup away again, and leaves RTSS installed.
+
+| Try | Should happen |
+|---|---|
+| Limit 40 in a game | The overlay shows about 40, without a restart |
+| Move **Any limit** one step | One FPS more or less |
+| Off | RTSS is closed after a moment, if Atlas Control started it |
+| A game with anti-cheat, after its panel was opened once | The panel says RTSS stays out of it, from its next start |
+| Frame generation on | Not known yet which frames RTSS counts |
+
+`AtlasControl.exe --limiter-try <file>` limits a small window of its own to 25 and 45 FPS and writes down what it measured.
+
 ## Intel graphics
 
 **Graphics** sets Intel's own driver. The driver keeps the settings, so Intel's app shows the same, and they stay without Atlas Control.
@@ -160,13 +174,12 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 
 | Try | Should happen |
 |---|---|
-| Limit 40 in a DirectX 11 game | The overlay shows about 40 FPS, without a restart |
 | Own settings for a game, another limit | Only that game has it |
 | XeSS frame generation 2x, in a game that has it | After a restart, FPS is about twice as high |
 | Sharpness 5, then off | Letters get sharper at once, and go back |
 | Change something in Intel's app, then open the panel | It shows the same |
 
-**DirectX 12, tried on 26 December 2026** in the Onimusha: Way of the Sword demo (with OptiScaler, its frame generation off): the general limit of 30 did nothing, also when it was on before the game started (60 FPS). Low latency was on Boost at that start. Not tried yet: a start with low latency off, a game without OptiScaler, and a VRR maximum in a scene that runs faster than it.
+**Intel's limit in DirectX 12, tried on 26 December 2026** in the Onimusha: Way of the Sword demo (with OptiScaler, its frame generation off): Intel's general limit of 30 did nothing, also when it was on before the game started (60 FPS). Low latency was on Boost at that start. Not tried yet: a start with low latency off, a game without OptiScaler, and a VRR maximum in a scene that runs faster than it.
 
 ## Performance overlay
 

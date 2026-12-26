@@ -9,6 +9,8 @@
 | [SkiaSharp and HarfBuzzSharp](https://github.com/mono/SkiaSharp) | Drawing and text | MIT | © Microsoft Corporation |
 | ANGLE | Drawing with the graphics card | BSD, see `licenses/ANGLE.txt` in the download | The ANGLE Project Authors |
 
+**Not in the download, but used when you set it up:** [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) by Alexey "Unwinder" Nicolaychuk, freeware, for the FPS limit. Atlas Control gets it from Guru3D's server.
+
 SkiaSharp has more work by others in it: see `licenses/SkiaSharp.txt` in the download.
 
 ## The MIT license

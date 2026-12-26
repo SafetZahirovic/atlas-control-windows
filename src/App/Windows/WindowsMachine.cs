@@ -30,6 +30,7 @@ internal sealed partial class WindowsMachine : IMachine
             _keeping?.Change(3000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
         _fans.Recover();
+        if (PowerSettings.FpsLimit > 0) System.Threading.Tasks.Task.Run(() => SetFpsLimit(PowerSettings.FpsLimit));
         // The controller forgets it, for example when it loses its power.
         var last = DateTime.UtcNow;
         var first = true;
@@ -56,7 +57,42 @@ internal sealed partial class WindowsMachine : IMachine
     private GamePause? _games;
     private GamePause Pausing => _games ??= new(PowerSettings);
     public GameBehind? Game => Pausing.Behind;
-    public void LookAtGame(nint window) => Pausing.Look(window);
+    public void LookAtGame(nint window)
+    {
+        Pausing.Look(window);
+        if (Game is { } g && Games.Protected(g) && Rtss.StaysOut(g.Name) == false) Log.Add($"RTSS stays out of {g.Name}: {Rtss.StayOut(g.Name, true) ?? "done"}");
+    }
+
+    public LimiterState Limiter => Rtss.State;
+
+    public string? SetUpLimiter(bool on)
+    {
+        if (!on) SetFpsLimit(0);
+        return Rtss.Ask(on);
+    }
+
+    public string? SetFpsLimit(int fps)
+    {
+        // Two limits at once only make it uneven.
+        if (fps > 0) ChangeGraphics((g, now, _) => now.All.GetValueOrDefault(GraphicsField.FrameLimit) == 0 ? null : g.Set(GraphicsField.FrameLimit, 0, null));
+        var ours = PowerSettings.LimiterIsOurs;
+        var wrong = Rtss.Set(fps, ref ours);
+        Log.Add($"FPS limit {(fps == 0 ? "off" : fps)}: {wrong ?? "done"}");
+        PowerSettings.LimiterIsOurs = ours;
+        if (wrong is null) PowerSettings.FpsLimit = fps;
+        Settings.Save(PowerSettings);
+        return wrong;
+    }
+
+    public bool? LimiterStaysOut => Game is { } g ? Rtss.StaysOut(g.Name) : null;
+    public string? SetLimiterStaysOut(bool on)
+    {
+        if (Game is not { } g) return "there is no game";
+        var wrong = Rtss.StayOut(g.Name, on);
+        Log.Add($"RTSS {(on ? "stays out of" : "is for")} {g.Name}: {wrong ?? "done"}");
+        return wrong;
+    }
+
     public void PauseGame() => Pausing.Pause();
     public void GameGoesOn() => Pausing.GoOn();
 
@@ -214,6 +250,7 @@ internal sealed partial class WindowsMachine : IMachine
         _keys = null;
         _blowing?.Dispose();
         _blowing = null;
+        if (PowerSettings.FpsLimit > 0) SetFpsLimit(0);
         PowerSettings.Fans = FanChoice.Automatic;
         _fans.Tell(null);
         Settings.Save(PowerSettings);

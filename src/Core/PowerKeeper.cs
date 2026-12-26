@@ -37,7 +37,11 @@ public sealed class PowerSettings
     /// <summary>What was changed in the controller. The rest stays as the controller has it.</summary>
     public Dictionary<PadField, int> Pad { get; set; } = [];
     public OverlaySettings Overlay { get; set; } = new();
-    /// <summary>If the game is paused while the panel is open.</summary>
+    /// <summary>Frames per second for all games, with RTSS. 0 is no limit.</summary>
+    public int FpsLimit { get; set; }
+    /// <summary>If this app started RTSS, and so also closes it.</summary>
+    public bool LimiterIsOurs { get; set; }
+    /// <summary>If the game is paused while the panel is open. Off unless the user wants it.</summary>
     public bool PauseGames { get; set; }
     /// <summary>Games that are never paused.</summary>
     public List<string> LeftOut { get; set; } = [];

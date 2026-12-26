@@ -108,14 +108,14 @@ internal sealed class GamePause(PowerSettings settings)
 
     private string? Never(string path)
     {
-        if (Games.IsOnline(path)) return "Online game";
+        if (Games.IsOnline(path)) return Games.PlaysOnline;
         var folder = Games.Folder(path);
         if (_guards.TryGetValue(folder, out var known)) return known;
         string? why = null;
         try
         {
             var all = Directory.EnumerateFileSystemEntries(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 3, IgnoreInaccessible = true, AttributesToSkip = 0 });
-            if (all.Take(20000).Any(f => Games.IsGuard(Path.GetFileName(f)))) why = "It has anti-cheat";
+            if (all.Take(20000).Any(f => Games.IsGuard(Path.GetFileName(f)))) why = Games.HasGuard;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { why = "Its folder can't be checked for anti-cheat"; }
         return _guards[folder] = why;

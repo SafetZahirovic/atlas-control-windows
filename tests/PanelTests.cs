@@ -601,6 +601,12 @@ public class PanelTests
         public BackKeyMode? BackKeys() => _m.BackKeys();
         public string? SetShortcuts(bool on) { Asked.Add($"Shortcuts {on}"); return _m.SetShortcuts(on); }
         public void SetShortcutKeys(Dictionary<string, int> own) { Asked.Add($"Keys {string.Join(" ", own.Select(x => $"{x.Key}={x.Value}"))}"); _m.SetShortcutKeys(own); }
+        public LimiterState Limiter { get => _m.Limiter; set => _m.Limiter = value; }
+        public string? SetUpLimiter(bool on) => _m.SetUpLimiter(on);
+        public string? LimitProblem;
+        public string? SetFpsLimit(int fps) { Asked.Add($"Limit {fps}"); return LimitProblem ?? _m.SetFpsLimit(fps); }
+        public bool? LimiterStaysOut => _m.LimiterStaysOut;
+        public string? SetLimiterStaysOut(bool on) { Asked.Add($"Stays out {on}"); return _m.SetLimiterStaysOut(on); }
         public AcerState Acer { get; set; } = AcerState.On;
         public string? SetAcer(bool on) => null;
         public bool StartsWithWindows { get; set; }
@@ -649,19 +655,19 @@ public class PanelTests
             await Settle(400);
             Assert.Contains("For all games", AllText(view));
             Assert.Contains("with own settings", AllText(view));
-            await Press("Frame rate limit 60");
+            await Press("Frame sync VSync");
             await Press("Low latency Boost");
-            Assert.Equal(["FrameLimit 60", "LowLatency 2"], machine.Asked);
-            Assert.True(Named("Frame rate limit 60").Classes.Contains("accent") && Named("Low latency Boost").IsFocused);
+            Assert.Equal(["FrameSync 4", "LowLatency 2"], machine.Asked);
+            Assert.True(Named("Frame sync VSync").Classes.Contains("accent") && Named("Low latency Boost").IsFocused);
             Picture(window, "Graphics-all");
             // The game is found later, without a press.
             machine.Game = new("Example game", true, false, null);
             await Settle(1400);
             Assert.Contains("Now the same as all games", AllText(view));
             await Press("Own settings");
-            await Press("Frame rate limit 40");
+            await Press("Low latency Off");
             await Press("XeSS frame generation 2x");
-            Assert.Equal(["Own True", "FrameLimit 40", "FrameGeneration 1"], machine.Asked[2..]);
+            Assert.Equal(["Own True", "LowLatency 0", "FrameGeneration 1"], machine.Asked[2..]);
             Assert.DoesNotContain("Not for", AllText(view));
             Picture(window, "Graphics-own");
             machine.GameDraws = DrawsWith.DirectX12;
@@ -677,7 +683,61 @@ public class PanelTests
             await Press("Sharpness of the screen 2");
             Assert.True(low > 100 && Math.Abs(scroll.Offset.Y - low) < 60, $"scrolled from {low} to {scroll.Offset.Y}");
             await Press("Own settings");
-            Assert.True(Named("Frame rate limit 60").Classes.Contains("accent") && Named("Sharpness of the screen 2").Classes.Contains("accent"));
+            Assert.True(Named("Low latency Boost").Classes.Contains("accent") && Named("Sharpness of the screen 2").Classes.Contains("accent"));
+        }, machine);
+    }
+
+    [Fact]
+    public Task The_FPS_limit_can_be_set_up_and_chosen()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+            bool Lit(string name) => Named(name).Classes.Contains("accent");
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            bool? asked = null;
+            view.LimiterAsked += on => asked = on;
+            view.Show("Graphics");
+            await Settle(400);
+            Picture(window, "Limit-setup");
+            await Press("Set up the FPS limit");
+            Assert.True(asked);
+            Assert.Empty(machine.Asked);
+
+            machine.Limiter = LimiterState.Ready;
+            machine.SetGraphics(GraphicsField.FrameLimit, 30);
+            machine.Asked.Clear();
+            view.Show("Graphics");
+            await Settle(400);
+            Assert.Contains("Intel's own limit is 30 FPS", AllText(view));
+            Assert.True(Lit("FPS limit Off"));
+            await Press("FPS limit 40");
+            Assert.True(Lit("FPS limit 40") && Named("FPS limit 40").IsFocused);
+            Assert.DoesNotContain("Intel's own limit", AllText(view));
+            // Several steps are one change.
+            Named("Any limit").Focus();
+            for (var i = 0; i < 3; i++) { view.Press(Pad.Right); await Settle(30); }
+            await Settle(1200);
+            Assert.Equal(["Limit 40", "Limit 43"], machine.Asked);
+            Assert.True(!Lit("FPS limit 40") && Named("Any limit").IsFocused);
+            Assert.Contains("43 FPS", AllText(view));
+
+            machine.Game = new("Example game", false, false, null);
+            await Settle(1400);
+            Picture(window, "Limit-game");
+            await Press("Limit this game");
+            Assert.Equal("Stays out True", machine.Asked[^1]);
+            machine.Game = new("Online example", false, false, Games.HasGuard);
+            await Settle(1400);
+            Assert.Contains("RTSS stays out of it", AllText(view));
+
+            machine.LimitProblem = "RTSS doesn't start (1)";
+            await Press("FPS limit 60");
+            Assert.Contains("Not changed: RTSS doesn't start (1)", AllText(view));
+            Assert.Contains("43 FPS", AllText(view));
+            await Press("Remove the FPS limit");
+            Assert.False(asked);
         }, machine);
     }
 

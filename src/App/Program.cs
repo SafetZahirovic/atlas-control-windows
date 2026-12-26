@@ -29,6 +29,8 @@ internal static class Program
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");
         if (args is ["--acer", "on" or "off"]) return AcerSoftware.Set(args[1] == "on");
+        if (args is ["--limiter-try", var limits, .. var more]) return LimiterTry.Run(limits, more is ["set-up"]);
+        if (args is ["--limiter", "on" or "off", var player]) return Rtss.SetUp(args[1] == "on", player);
         if (args is ["--frames", "on" or "off", var user]) return FrameAccess.Set(args[1] == "on", user);
         // For the build on GitHub only
         if (args is ["--pause-and-die", var id] && int.TryParse(id, out var number)) return Check.PauseAndDie(number);

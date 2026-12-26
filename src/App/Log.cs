@@ -60,6 +60,7 @@ public static class Log
             $"Controller: {(OperatingSystem.IsWindows() && machine.Info.IsAtlas8 ? Windows.PadSetup.Look() : "not here")}",
             $"Overlay: level {machine.PowerSettings.Overlay.Level}, counting frames: {machine.FrameRight}",
             $"Graphics: {Graphics(machine.ReadGraphics())}",
+            $"FPS limit: {machine.PowerSettings.FpsLimit}, RTSS: {machine.Limiter}",
             $"Pause games: {machine.PowerSettings.PauseGames}, left out: {string.Join(", ", machine.PowerSettings.LeftOut)}",
             $"PredatorSense: {machine.Acer}, M1 and M2: {machine.BackKeys()?.ToString() ?? "unknown"}, starts with Windows: {machine.StartsWithWindows}",
             $"Fan service: {(machine.FanControl is { } f ? f ? "installed" : "not installed" : "not available")}, {machine.PowerSettings.Fans}, {machine.Fans?.ToString() ?? "not in use"}",

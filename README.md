@@ -1,0 +1,26 @@
+# Atlas Control for Windows (concept)
+
+**This is only an idea. There is no app to download, and the pictures are mockups.**
+
+A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is, and PredatorSense stays installed.
+
+![The panel slides in from the right over a game](mockups/08-slide.gif)
+
+| Custom power and fans | Lights | Controls |
+|---|---|---|
+| ![Custom power](mockups/02-custom-power-over-desktop.png) | ![Lights](mockups/04-lights.png) | ![Controls](mockups/05-controls.png) |
+
+| Screen | OptiScaler | System |
+|---|---|---|
+| ![Screen](mockups/03-screen.png) | ![OptiScaler](mockups/06-optiscaler.png) | ![System](mockups/07-system.png) |
+
+- **[The plan](SPEC.md):** what is possible, what is not known yet, and how it could be built
+- **[Atlas Control for Linux](https://github.com/SafetZahirovic/atlas-control):** the plugin this idea comes from, which does exist
+
+## Make the pictures again
+
+Set `CHROME` to a Chrome, Edge or Chromium program, then run `mockups/source/render.sh`. The animation is made by `mockups/source/animate.py`, which needs Pillow.
+
+## Good to know
+
+This is an unofficial project, not affiliated with or endorsed by Acer. The concept was made with help from AI ([Claude](https://claude.com/claude-code)).

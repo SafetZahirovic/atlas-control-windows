@@ -15,6 +15,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <ProjectReference Include="../Core/AtlasControl.Core.csproj" />
     <InternalsVisibleTo Include="AtlasControl.Tests" />
     <AvaloniaResource Include="icon.ico" />

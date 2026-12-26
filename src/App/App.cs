@@ -49,7 +49,7 @@ public sealed class App : Application
             exit.Click += async (_, _) => { await Task.Run(machine.ReleasePower); life.Shutdown(); };
             TrayIcon.SetIcons(this, [new TrayIcon { Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://AtlasControl/icon.ico"))), ToolTipText = "Atlas Control (test build)", Menu = [open, exit] }]);
             // The first start shows the panel, so nobody has to guess the button.
-            Dispatcher.UIThread.Post(() => controller.Open("Start"));
+            if (!Environment.GetCommandLineArgs().Contains("--quiet")) Dispatcher.UIThread.Post(() => controller.Open("Start"));
         }
         base.OnFrameworkInitializationCompleted();
     }

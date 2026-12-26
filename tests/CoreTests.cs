@@ -476,4 +476,36 @@ public class CoreTests
         Assert.Equal((3, 3), r.Fans.Now);
         Assert.Equal(35, r.Fans.Percent);
     }
+
+    [Fact]
+    public void Back_key_messages()
+    {
+        Assert.Equal("0F00003C26000000", Convert.ToHexString(BackKeyTalk.Question(), 0, 8));
+        Assert.Equal("0F00003C24010100", Convert.ToHexString(BackKeyTalk.Choose(BackKeyMode.Shortcuts), 0, 8));
+        Assert.Equal((64, 64), (BackKeyTalk.Question().Length, BackKeyTalk.Choose(BackKeyMode.Buttons).Length));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BackKeyTalk.Choose((BackKeyMode)3));
+        Assert.Equal(((byte)1, BackKeyMode.Shortcuts), BackKeyTalk.Read(Convert.FromHexString("1000003C27010100")));
+        Assert.Null(BackKeyTalk.Read(Convert.FromHexString("1000003C05010100")));
+        Assert.Null(BackKeyTalk.Read(Convert.FromHexString("1000003C27010900")));
+        Assert.True(BackKeyTalk.IsKnown([1, 0xFFA0, 64, 64, 0], 0x0105));
+        Assert.False(BackKeyTalk.IsKnown([1, 0xFFA0, 64, 64, 0], 0x0200));
+    }
+
+    [Theory]
+    [InlineData(2, false, true, "auto")]
+    [InlineData(2, true, true, "delayed-auto")]
+    [InlineData(3, false, false, "demand")]
+    [InlineData(4, false, false, "disabled")]
+    public void Notes_about_a_service_come_back_the_same(int start, bool delayed, bool running, string word)
+    {
+        var note = new AcerNote(start, delayed, running);
+        Assert.Equal(note, AcerNote.Read(note.ToString()));
+        Assert.Equal(word, note.StartWord);
+    }
+
+    [Fact]
+    public void Damaged_notes_are_not_used()
+    {
+        foreach (var bad in new[] { null, "", "2", "9 0 1", "2 0 x", "0 0 1", "2 0 1 1" }) Assert.Null(AcerNote.Read(bad));
+    }
 }

@@ -27,6 +27,10 @@ public sealed class PowerSettings
     public int Steady { get; set; } = 15;
     public int Short { get; set; } = 15;
     public FanChoice Fans { get; set; }
+    /// <summary>If this app keeps M1 and M2 as shortcuts.</summary>
+    public bool Shortcuts { get; set; }
+    /// <summary>What M1 and M2 did before.</summary>
+    public BackKeyMode? StockKeys { get; set; }
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

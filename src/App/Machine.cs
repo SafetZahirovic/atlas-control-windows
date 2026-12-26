@@ -11,7 +11,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
     public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -35,6 +35,13 @@ public interface IMachine
     /// <summary>What the service does now. Null when it isn't running.</summary>
     FanStatus? Fans { get; }
     void SetFans(FanChoice choice, int[] own);
+    /// <summary>What M1 and M2 do. Null when the controller doesn't say. Not for the window's own thread.</summary>
+    BackKeyMode? BackKeys();
+    string? SetShortcuts(bool on);
+    AcerState Acer { get; }
+    /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
+    string? SetAcer(bool on);
+    bool StartsWithWindows { get; set; }
     ScreenInfo? Screen();
     List<ServiceRow> Services();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
@@ -74,6 +81,12 @@ public sealed class ExampleMachine : IMachine
         (PowerSettings.Fans, PowerSettings.FanPoints) = (choice, own);
         Fans = FanCurve.Points(choice, own) is { } p ? new(true, FanProblem.None, 61, (int)FanCurve.Speed(p, 61)) : null;
     }
+    private BackKeyMode _keys;
+    public BackKeyMode? BackKeys() => _keys;
+    public string? SetShortcuts(bool on) { _keys = on ? BackKeyMode.Shortcuts : BackKeyMode.Buttons; return null; }
+    public AcerState Acer { get; set; } = AcerState.On;
+    public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
+    public bool StartsWithWindows { get; set; }
     public ScreenInfo Screen() => new(1920, 1200, 120, 150);
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }

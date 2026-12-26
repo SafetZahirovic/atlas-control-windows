@@ -34,6 +34,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.SaveAsked += Save;
         _view.OnlyAtlasControlAsked += OnlyAtlasControl;
         _view.FanControlAsked += FanControl;
+        _view.AcerAsked += Acer;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.
         _window = new Window
@@ -92,6 +93,18 @@ public sealed class Controller(IMachine machine, Action exit)
         Log.Add($"Fan control {(on ? "on" : "off")}: {wrong ?? "done"}");
         _view!.Show(_view.Tab);
         Toast.Show(wrong is not null ? "Nothing changed" : on ? "Fan control is ready" : "Fan control is removed", wrong ?? (on ? "Choose the fans under Power" : "The device decides again"));
+    }
+
+    private async void Acer(bool on)
+    {
+        // Windows' question must not be behind the panel.
+        Close();
+        await Task.Delay(400);
+        Toast.Show(on ? "Turning PredatorSense on" : "Turning PredatorSense off", "This can take a minute");
+        var wrong = await Task.Run(() => machine.SetAcer(on));
+        Log.Add($"PredatorSense {(on ? "on" : "off")}: {wrong ?? "done"}");
+        _view!.Show(_view.Tab);
+        Toast.Show(wrong is not null ? "PredatorSense was not changed" : on ? "PredatorSense is on again" : "PredatorSense is off", wrong ?? "You can change this under Controls");
     }
 
     private void Keyboard()

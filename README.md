@@ -2,7 +2,7 @@
 
 **There is a test build for the Predator Atlas 8. It has the panel, the shortcuts, desktop mode, the same power modes and watt limits as the Linux version, own fan speeds, and the charge limit. The pictures are mockups, and most of what they show is not built yet.**
 
-A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is, and PredatorSense stays installed.
+A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is. The goal is to replace PredatorSense: you can turn it off, and on a freshly installed Windows you don't need it.
 
 ![The panel slides in from the right over a game](mockups/08-slide.gif)
 

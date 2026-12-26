@@ -56,7 +56,11 @@ internal sealed class FanService
                 if (there && Sc("delete", FanTalk.Service) != 0) return 3;
                 System.IO.File.Delete(Installed);
                 if (Directory.Exists(Folder) && !Directory.EnumerateFileSystemEntries(Folder).Any()) Directory.Delete(Folder);
-                Registry.LocalMachine.DeleteSubKeyTree(Key, false);
+                using (var key = Registry.LocalMachine.OpenSubKey(Key, true)) key?.DeleteValue("FansHeld", false);
+                // The notes about Acer's software can be in there too, and must stay.
+                bool empty;
+                using (var key = Registry.LocalMachine.OpenSubKey(Key)) empty = key is { ValueCount: 0, SubKeyCount: 0 };
+                if (empty) Registry.LocalMachine.DeleteSubKey(Key, false);
                 return 0;
             }
             Directory.CreateDirectory(Folder);

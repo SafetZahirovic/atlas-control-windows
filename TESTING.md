@@ -6,7 +6,7 @@
 
 1. Unpack the whole ZIP, then start `AtlasControl.exe`. The app isn't signed, so Windows may warn about it. It asks for no administrator rights.
 2. Close other handheld tools, like Winhanced or Handheld Companion. Keep PredatorSense.
-3. In PredatorSense, set the back buttons to **system hotkeys**. Without that, M1 and M2 can't be heard. Write down what they were set to, so you can put it back.
+3. Under **Controls**, turn on **M1 and M2 as shortcuts**. PredatorSense isn't needed for it.
 
 ## What to try
 
@@ -27,7 +27,10 @@
 | 13 | With **Cool** on, end Atlas Control in Task Manager | The fans go back within seconds | |
 | 14 | With **Cool** on, sleep and wake | Automatic while it sleeps, **Cool** again after | |
 | 15 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
-| 16 | Look at **Windows → Windows services** | Show the list, with memory | |
+| 16 | Turn on **Controls → Use Atlas Control without it**, then do 1, 3, 6, 11 and 12 again | All work, and the normal controller too | Do the lights stay? |
+| 17 | Restart | The app is there, and the power mode, charge limit, M1 and M2 are as before | |
+| 18 | Turn PredatorSense on again | It opens and works | |
+| 19 | Look at **Windows → Windows services** | Show the list, with memory | |
 
 **Controls → What the buttons send** shows right away what arrives.
 
@@ -44,7 +47,7 @@
 
 1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
 2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below and choose **Remove** under Fans, then delete the folder.
-3. Set the back buttons back in PredatorSense.
+3. Before that, turn **M1 and M2 as shortcuts** off, and PredatorSense on, if you want them back.
 
 ## Power modes
 
@@ -80,3 +83,17 @@ The device decides again:
 - after a crash of the service itself: Windows starts it again, and it first gives the fans back
 
 **Remove** deletes the service and its file.
+
+## Without PredatorSense
+
+**Controls → Use Atlas Control without it** asks for administrator rights, and then:
+
+- writes down how each part was, stops it, and keeps it from starting: the services `AASHHSvc`, `AcerHandheld.Service`, `AcerLightingServiceHH`, `ALSSvc` and `AcerServiceSvc`, and the task `PredatorHandheldLauncher`
+- closes PredatorSense
+- sets up M1 and M2, and starts Atlas Control with Windows
+
+Files, drivers, Acer Care Center and the Device Enabling service stay as they are. If one step fails, it puts everything back. The same switch turns it all on again, the way it was. Do that before you remove Atlas Control.
+
+**What you can't do meanwhile:** change the lights, the buttons, vibration or the sticks, and get BIOS or controller updates through PredatorSense.
+
+**A freshly installed Windows** needs none of Acer's software for the panel, the buttons, power modes, fans and the charge limit. This has not been tried yet.

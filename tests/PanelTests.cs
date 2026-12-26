@@ -125,7 +125,8 @@ public class PanelTests
         view.OnlyAtlasControlAsked += on => only = on;
         view.Show("Controls");
         await Settle();
-        for (var i = 0; i < 2; i++) { view.Press(Pad.Down); await Settle(30); }
+        await Settle(200);
+        for (var i = 0; i < 4; i++) { view.Press(Pad.Down); await Settle(30); }
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -221,6 +222,45 @@ public class PanelTests
         }, machine);
     }
 
+    [Fact]
+    public Task PredatorSense_can_be_turned_off()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            bool? asked = null;
+            view.AcerAsked += on => asked = on;
+            ToggleSwitch Find(string name) => view.GetVisualDescendants().OfType<Grid>().Where(g => g.IsEffectivelyVisible && AllText(g).StartsWith(name)).SelectMany(g => g.GetVisualDescendants().OfType<ToggleSwitch>()).First();
+            async Task Press(string name) { Find(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(120); }
+            view.Show("Controls");
+            await Settle(200);
+            Assert.Empty(machine.Asked);
+            await Press("M1 and M2");
+            Assert.Equal(["Shortcuts True"], machine.Asked);
+            Assert.True(Find("M1 and M2").IsChecked);
+            Assert.Contains("Nothing is removed", AllText(view));
+            await Press("Use Atlas Control without it");
+            Picture(window, "Predator");
+            Assert.False(asked);
+            machine.Acer = AcerState.Off;
+            view.Show("Controls");
+            await Settle(200);
+            Assert.True(Find("Use Atlas Control without it").IsChecked);
+            await Press("Use Atlas Control without it");
+            Assert.True(asked);
+            machine.Acer = AcerState.PartlyOff;
+            view.Show("Controls");
+            await Settle(100);
+            Assert.Contains("Some of it came back", AllText(view));
+            // A freshly installed Windows
+            machine.Acer = AcerState.NotInstalled;
+            view.Show("Controls");
+            await Settle(100);
+            Assert.DoesNotContain("PredatorSense", AllText(view));
+            Assert.Single(machine.Asked);
+        }, machine);
+    }
+
     private sealed class CountingMachine : IMachine
     {
         private readonly ExampleMachine _m = new();
@@ -234,6 +274,11 @@ public class PanelTests
         public string? SetFanControl(bool on) => null;
         public FanStatus? Fans => _m.Fans;
         public void SetFans(FanChoice choice, int[] own) { Asked.Add($"{choice} {string.Join("/", own)}"); _m.SetFans(choice, own); }
+        public BackKeyMode? BackKeys() => _m.BackKeys();
+        public string? SetShortcuts(bool on) { Asked.Add($"Shortcuts {on}"); return _m.SetShortcuts(on); }
+        public AcerState Acer { get; set; } = AcerState.On;
+        public string? SetAcer(bool on) => null;
+        public bool StartsWithWindows { get; set; }
         public string? SetCharge(int percent) { Asked.Add($"{percent} %"); return _m.SetCharge(percent); }
         public MachineInfo Info => _m.Info;
         public LiveValues Live() => _m.Live();
@@ -257,8 +302,7 @@ public class PanelTests
         Picture(window, "Settings");
         var exit = false;
         view.ExitAsked += () => exit = true;
-        view.Press(Pad.Down);
-        await Settle();
+        for (var i = 0; i < 2; i++) { view.Press(Pad.Down); await Settle(); }
         view.Press(Pad.A);
         Assert.True(exit);
         view.Press(Pad.B);

@@ -19,9 +19,11 @@ The conditions:
 
 The wish was to replace PredatorSense and also keep the normal Windows 11 experience. This spec reads that as:
 
-> Windows stays as it is. PredatorSense stays installed and can be restored. The new panel is what the Predator button opens.
+> Windows stays as it is. The app needs nothing from PredatorSense, so it also works on a freshly installed Windows without Acer's software. Where PredatorSense is installed, one switch turns it off, and the same switch brings it back. Nothing is removed.
 
-**Alternative: full replacement.** Turn off all of Acer's services and apps, as WSGM's Full mode does. That gives the fewest conflicts, but there are good reasons not to start there:
+**Decided on 26 December 2026.** Still missing before it replaces everything: lights, what the buttons do, vibration, stick settings, and BIOS and controller updates.
+
+**More than that:** Turn off all of Acer's services and apps, as WSGM's Full mode does. That gives the fewest conflicts, but there are good reasons not to start there:
 
 - LibHandheld's notes say Acer delivers some Atlas 8 BIOS and controller updates through PredatorSense.
 - One tester's controller stopped working when an Acer service (`AFZsvc`) was off.

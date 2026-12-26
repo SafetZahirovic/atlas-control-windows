@@ -16,7 +16,7 @@ internal static class Settings
             s.FanPoints = FanCurve.Clean(s.FanPoints);
             if (!Enum.IsDefined(s.Fans)) s.Fans = FanChoice.Automatic;
             // A damaged file must never set something odd.
-            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints };
+            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, StockKeys = s.StockKeys };
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }

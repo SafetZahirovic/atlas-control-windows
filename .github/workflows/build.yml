@@ -45,6 +45,9 @@ jobs:
       - name: Try the fan service
         shell: powershell
         run: .github/try-fan-service.ps1
+      - name: Try turning Acer's software off
+        shell: powershell
+        run: .github/try-acer-switch.ps1
       - name: Try the real program
         shell: pwsh
         run: |

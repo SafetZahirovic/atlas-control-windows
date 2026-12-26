@@ -13,7 +13,7 @@ internal sealed partial class WindowsMachine : IMachine
     private readonly PowerController _power = new();
     private readonly ChipPower _chip = new();
     private readonly PowerKeeper _keeper;
-    private Timer? _keeping, _blowing;
+    private Timer? _keeping, _blowing, _keys;
     private readonly FanService _fans = new();
 
     public PowerSettings PowerSettings { get; } = Settings.Load();
@@ -30,12 +30,58 @@ internal sealed partial class WindowsMachine : IMachine
             _keeping?.Change(3000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
         _fans.Recover();
+        // The controller forgets it, for example when it loses its power.
+        var last = DateTime.UtcNow;
+        var first = true;
+        _keys = new Timer(_ =>
+        {
+            var now = DateTime.UtcNow;
+            var woke = now - last > TimeSpan.FromSeconds(30);
+            last = now;
+            // Until it worked once, because the controller can come later than the app.
+            if (PowerSettings.Shortcuts && (first || woke)) first = Windows.BackKeys.Set(BackKeyMode.Shortcuts) is not null;
+            _keys?.Change(5000, Timeout.Infinite);
+        }, null, 0, Timeout.Infinite);
         _blowing = new Timer(_ =>
         {
             try { _fans.Tell(FanCurve.Points(PowerSettings.Fans, PowerSettings.FanPoints)); } catch (Exception e) { Log.Add($"Fans: {e.Message}"); }
             _blowing?.Change(1000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
     }
+
+    public BackKeyMode? BackKeys() => NotAllowed is null ? Windows.BackKeys.Read() : null;
+
+    public string? SetShortcuts(bool on)
+    {
+        if (NotAllowed is { } not) return not;
+        if (on && !PowerSettings.Shortcuts) PowerSettings.StockKeys = Windows.BackKeys.Read();
+        var wanted = on ? BackKeyMode.Shortcuts : PowerSettings.StockKeys is { } before and not BackKeyMode.Shortcuts ? before : BackKeyMode.Buttons;
+        if (Windows.BackKeys.Set(wanted) is { } wrong) return wrong;
+        PowerSettings.Shortcuts = on;
+        Settings.Save(PowerSettings);
+        return null;
+    }
+
+    public AcerState Acer => Info.IsAtlas8 ? AcerSoftware.State : AcerState.NotInstalled;
+
+    public string? SetAcer(bool on)
+    {
+        if (NotAllowed is { } not) return not;
+        var (choice, steady, brief) = (PowerSettings.Choice, PowerSettings.Steady, PowerSettings.Short);
+        if (AcerSoftware.Ask(on) is { } wrong) return wrong;
+        if (!on)
+        {
+            // Without PredatorSense, this app has to be there for the buttons.
+            if (SetShortcuts(true) is { } keys) Log.Add($"M1 and M2 not ready yet: {keys}");
+            StartsWithWindows = true;
+        }
+        // Acer's programs can change things while they stop or start.
+        if (choice != PowerChoice.None) _keeper.Choose(choice, steady, brief);
+        _fans.Afresh();
+        return null;
+    }
+
+    public bool StartsWithWindows { get => StartWithWindows.IsOn; set => StartWithWindows.Set(value); }
 
     public bool? FanControl => NotAllowed is null ? FanService.IsInstalled : null;
     public bool FanControlIsOld => FanService.IsOld;
@@ -66,6 +112,8 @@ internal sealed partial class WindowsMachine : IMachine
     {
         _keeping?.Dispose();
         _keeping = null;
+        _keys?.Dispose();
+        _keys = null;
         _blowing?.Dispose();
         _blowing = null;
         PowerSettings.Fans = FanChoice.Automatic;

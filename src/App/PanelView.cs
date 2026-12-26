@@ -38,7 +38,7 @@ public sealed class PanelView : UserControl
     public bool HasPage => _goBack is not null;
 
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
-    public event Action<bool>? DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked;
+    public event Action<bool>? DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked;
     public bool DesktopModeOn { get; set; }
 
     public PanelView(IMachine machine)
@@ -349,7 +349,7 @@ public sealed class PanelView : UserControl
             filling = true;
             for (var i = 0; i < modes.Length; i++) { pick.Children[i].Classes.Set("accent", choice == modes[i].Choice); pick.Children[i].IsEnabled = p?.Mode is not null; }
             other.IsVisible = choice == PowerChoice.None && p?.Mode is not null;
-            other.Text = $"Now {p?.Mode} from PredatorSense, {p?.SteadyWatts} W.";
+            other.Text = $"Now the device's own {p?.Mode}, {p?.SteadyWatts} W.";
             own.IsVisible = choice == PowerChoice.Custom;
             (p1.Slider.Value, p2.Slider.Value) = (steady, brief);
             (p1.Value.Text, p2.Value.Text) = ($"{steady} W", $"{brief} W");
@@ -508,18 +508,47 @@ public sealed class PanelView : UserControl
         void Update() => log.Text = string.Join("\n", Log.Last(9));
         _refresh = Update;
         Update();
-        Control[] button = _machine.OnlyAtlasControl is not { } only ? [] :
+        var keys = Ui.Switch(false, _ => { });
+        var keyNote = Ui.Note("");
+        keyNote.Foreground = Ui.Warn;
+        keyNote.IsVisible = false;
+        keys.IsEnabled = false;
+        ShowKeys(null);
+        async void ShowKeys(bool? wanted)
+        {
+            var wrong = wanted is { } on ? await Task.Run(() => _machine.SetShortcuts(on)) : null;
+            var now = await Task.Run(_machine.BackKeys);
+            keys.IsCheckedChanged -= Changed;
+            keys.IsChecked = now == BackKeyMode.Shortcuts;
+            keys.IsEnabled = now is not null;
+            keys.IsCheckedChanged += Changed;
+            keyNote.Text = $"Not changed: {wrong}";
+            keyNote.IsVisible = wrong is not null;
+        }
+        void Changed(object? sender, RoutedEventArgs e) => ShowKeys(keys.IsChecked == true);
+
+        var acer = _machine.Acer;
+        Control[] predator = acer == AcerState.NotInstalled ? [] :
         [
-            Ui.Head("Predator button"),
-            Ui.CardOf(Ui.Row("Opens only Atlas Control", "PredatorSense stays closed. Windows asks for administrator rights", Ui.Switch(only, on => OnlyAtlasControlAsked?.Invoke(on))))
+            Ui.Head("PredatorSense"),
+            Ui.CardOf([
+                acer == AcerState.PartlyOff
+                    ? Ui.Row("Some of it came back", "Most likely an update. Windows asks for administrator rights", Ui.Button("Turn off", () => AcerAsked?.Invoke(false)))
+                    : Ui.Row("Use Atlas Control without it", "Windows asks for administrator rights", Ui.Switch(acer == AcerState.Off, on => AcerAsked?.Invoke(!on))),
+                .. acer == AcerState.On && _machine.OnlyAtlasControl is { } only
+                    ? new Control[] { Ui.Row("Predator button opens only Atlas Control", "PredatorSense stays closed, but keeps running", Ui.Switch(only, on => OnlyAtlasControlAsked?.Invoke(on))) } : [],
+                .. acer == AcerState.PartlyOff ? new Control[] { Ui.Row("Bring all of it back", null, Ui.Button("Turn on", () => AcerAsked?.Invoke(true))) } : []]),
+            Ui.Note(acer == AcerState.On
+                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows. You can't change the lights or what the buttons do meanwhile."
+                : "Turn it on again to change the lights or the buttons, or to look for BIOS updates.")
         ];
         return Ui.Stack([Ui.Head("Desktop mode"),
             Ui.CardOf(
                 Ui.Row("Controller as mouse", "Starts when you close this panel. M1 + M2 also turns it on or off", Ui.Switch(DesktopModeOn, on => DesktopModeAsked?.Invoke(on))),
-                Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke()))),
+                Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke())),
+                Ui.Row("M1 and M2 as shortcuts", "M1 + M2, M1 + RB and M1 + LB. Games can't use them then", keys)), keyNote,
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
-            .. button, Ui.Head("What the buttons send"), Ui.CardOf(log),
-            Ui.Note("M1 and M2 only show up here after you set the back buttons to system hotkeys in PredatorSense.")]);
+            .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
     }
 
     private Control WindowsTab()
@@ -604,7 +633,8 @@ public sealed class PanelView : UserControl
             Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; }, true))),
             saved,
             Ui.Head("This app"),
-            Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only the power mode and the charge limit, when you ask"),
+            Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only what you ask for"),
+                Ui.Row("Start with Windows", "Quietly, without opening the panel", Ui.Switch(_machine.StartsWithWindows, on => _machine.StartsWithWindows = on)),
                 Ui.Row("Close the app completely", "The buttons and the power mode then go back to before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
             Ui.Note("Unofficial. Not made or approved by Acer.")));
     }

@@ -74,7 +74,7 @@ internal static unsafe class ScreenSettings
     {
         var h = CreateFileW(@"\\.\LCD", 0, 3, 0, 3, 0, 0);
         if (h == -1) return false;
-        try { return DeviceIoControl(h, what, give, give?.Length ?? 0, get, get?.Length ?? 0, out var n, 0) && n == (get?.Length ?? 0); }
+        try { return DeviceIoControl(h, what, give, give?.Length ?? 0, get, get?.Length ?? 0, out var n, 0) && (get is null || n == get.Length); }
         finally { Native.CloseHandle(h); }
     }
 
@@ -185,6 +185,7 @@ internal static class ScreenTry
                 finally { ScreenSettings.SetBrightness(l); }
                 Must(ScreenSettings.Brightness() == l, $"brightness back at {l}");
             }
+            Must(vrr is not null || !values.BuiltIn, "VRR can be read. It can't while the screen is off");
             if (vrr is not null && values.Vrr!.On)
             {
                 try

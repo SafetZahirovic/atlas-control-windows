@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace AtlasControl.Windows;
 
-/// <summary>Asks the power controller of the Atlas 8 for its values. Needs no administrator rights.</summary>
+/// <summary>Talks to the power controller of the Atlas 8. Needs no administrator rights.</summary>
 internal sealed class PowerController
 {
     [StructLayout(LayoutKind.Sequential)] private struct Interface { public int Size; public Guid Class; public int Flags; public nint Reserved; }
@@ -52,6 +52,40 @@ internal sealed class PowerController
         }
     }
 
+    /// <summary>Changes one thing, and reads it back. Returns what went wrong, or null.</summary>
+    /// <param name="read">The value now, or null when the answer makes no sense.</param>
+    private string? Change<T>(string what, PowerCommand command, T wanted, PowerQuestion question, Func<byte[], T?> read) where T : struct
+    {
+        lock (this)
+        {
+            try
+            {
+                _device ??= Open();
+                if (read(Ask(question)) is not { } before) return Failed("the value now can't be read");
+                if (Equals(before, wanted)) return null;
+                try { Tell(command); }
+                // It may have arrived anyway. Reading back decides, and it is not sent again.
+                catch (Exception e) { Log.Add($"{what}: {e.Message}"); }
+                Thread.Sleep(200);
+                var after = read(Ask(question));
+                if (!Equals(after, wanted)) return Failed($"asked for {wanted}, but the device says {after?.ToString() ?? "nothing"}");
+                Log.Add($"{what}: {before} -> {after}");
+                return null;
+            }
+            catch (Exception e)
+            {
+                _device?.Dispose();
+                _device = null;
+                return Failed(e.Message);
+            }
+        }
+        string Failed(string why) { Log.Add($"{what} NOT changed: {why}"); return why; }
+    }
+
+    public string? SetMode(PowerMode mode) => Change("Power mode", PowerCommand.Mode(mode), mode, PowerQuestion.Mode, r => PowerAnswers.Mode(r));
+
+    public string? SetCharge(int percent) => Change("Charge limit", PowerCommand.Charge(percent), percent, PowerQuestion.Charge, r => PowerAnswers.Charge(r));
+
     // Only what is new, so a value read every second doesn't fill the report.
     private void Say(string text)
     {
@@ -95,31 +129,40 @@ internal sealed class PowerController
         throw new IOException("not found");
     }
 
-    private byte[] Ask(PowerQuestion question)
+    private byte[] Ask(PowerQuestion question) => InTurn(() =>
+    {
+        for (var left = 2; ; left--)
+        {
+            var answer = Send(question.Message(_length - 1));
+            if (question.IsAnswer(answer)) return answer;
+            if (left == 0) throw new IOException("unexpected answer " + Convert.ToHexString(answer, 0, 8));
+            Thread.Sleep(50);
+        }
+    });
+
+    private void Tell(PowerCommand command) => InTurn(() => Send(command.Message(_length - 1)));
+
+    private byte[] Send(byte[] message)
+    {
+        var report = new byte[_length];
+        report[0] = Report;
+        message.CopyTo(report, 1);
+        if (!HidD_SetFeature(_device!, report, _length)) throw new Win32Exception();
+        Thread.Sleep(20);
+        Array.Clear(report);
+        report[0] = Report;
+        if (!HidD_GetFeature(_device!, report, _length)) throw new Win32Exception();
+        return report[1..];
+    }
+
+    private static byte[] InTurn(Func<byte[]> work)
     {
         // Acer's software holds this lock too, while it asks something.
         using var turn = new Mutex(false, @"Global\ECHIDFeatureVID_1025&PID_174B");
         bool mine;
         try { mine = turn.WaitOne(1000); } catch (AbandonedMutexException) { mine = true; }
         if (!mine) throw new TimeoutException("busy");
-        try
-        {
-            for (var left = 2; ; left--)
-            {
-                var report = new byte[_length];
-                report[0] = Report;
-                question.Message(_length - 1).CopyTo(report, 1);
-                if (!HidD_SetFeature(_device!, report, _length)) throw new Win32Exception();
-                Thread.Sleep(20);
-                Array.Clear(report);
-                report[0] = Report;
-                if (!HidD_GetFeature(_device!, report, _length)) throw new Win32Exception();
-                var answer = report[1..];
-                if (question.IsAnswer(answer)) return answer;
-                if (left == 0) throw new IOException("unexpected answer " + Convert.ToHexString(answer, 0, 8));
-                Thread.Sleep(50);
-            }
-        }
+        try { return work(); }
         finally { turn.ReleaseMutex(); }
     }
 }

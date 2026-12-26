@@ -186,4 +186,20 @@ public class CoreTests
         Assert.True(PowerQuestion.Mode.IsAnswer(Answer("00E0010000")));
         Assert.False(PowerQuestion.Mode.IsAnswer(Answer("00E0080000")));
     }
+
+    [Fact]
+    public void Only_known_commands_can_be_sent()
+    {
+        string Start(PowerCommand c) => Convert.ToHexString(c.Message(64), 0, 10);
+        Assert.Equal("00A00100010000000000", Start(PowerCommand.Mode(PowerMode.Balance)));
+        Assert.Equal("00A00100010100000000", Start(PowerCommand.Mode(PowerMode.Turbo)));
+        Assert.Equal("00A00100010200000000", Start(PowerCommand.Mode(PowerMode.Quiet)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PowerCommand.Mode(PowerMode.Custom));
+        // As the Linux plugin sends it
+        Assert.Equal("00A0030B010301504B00", Start(PowerCommand.Charge(80)));
+        Assert.Equal("00A0030B010300643200", Start(PowerCommand.Charge(100)));
+        foreach (var bad in new[] { 0, 59, 96, 99, 101, 255 }) Assert.Throws<ArgumentOutOfRangeException>(() => PowerCommand.Charge(bad));
+        Assert.True(PowerCommand.IsKnownBios("V1.05"));
+        Assert.False(PowerCommand.IsKnownBios("V1.06"));
+    }
 }

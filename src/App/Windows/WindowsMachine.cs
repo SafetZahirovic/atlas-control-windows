@@ -15,6 +15,10 @@ internal sealed partial class WindowsMachine : IMachine
     // Only on the model it is known for
     public PowerValues? Power() => Info.IsAtlas8 ? _power.Read() : null;
 
+    private string? NotAllowed => !Info.IsAtlas8 ? "Not an Atlas 8" : !PowerCommand.IsKnownBios(Info.Bios) ? $"Not tested with BIOS {Info.Bios}" : null;
+    public string? SetMode(PowerMode mode) => NotAllowed ?? _power.SetMode(mode);
+    public string? SetCharge(int percent) => NotAllowed ?? _power.SetCharge(percent);
+
     public MachineInfo Info { get; } = ReadInfo();
 
     private static MachineInfo ReadInfo()

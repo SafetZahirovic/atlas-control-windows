@@ -13,9 +13,9 @@ public class PanelTests
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
     private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(PanelTests));
 
-    private static Task Run(Func<PanelView, Window, Task> test) => Session.Dispatch(async () =>
+    private static Task Run(Func<PanelView, Window, Task> test, IMachine? machine = null) => Session.Dispatch(async () =>
     {
-        var view = new PanelView(new ExampleMachine());
+        var view = new PanelView(machine ?? new ExampleMachine());
         var window = new Window { Width = 1280, Height = 800, Content = view, Background = Brush.Parse("#2F6F73") };
         window.Show();
         view.SlideIn();
@@ -143,6 +143,57 @@ public class PanelTests
         Assert.Equal(arguments, LauncherCall.Arguments(line));
         Assert.Equal(arguments == "", LauncherCall.Skip(arguments, true));
         Assert.False(LauncherCall.Skip(arguments, false));
+    }
+
+    [Fact]
+    public Task Power_mode_and_charge_limit_change_with_a_controller()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            await Settle(200);
+            Assert.Empty(machine.Asked);
+            // It starts on Balance, the mode that is on, so A alone changes nothing.
+            view.Press(Pad.A);
+            await Settle(100);
+            Assert.DoesNotContain("Quiet", machine.Asked);
+            machine.Asked.Clear();
+            view.Press(Pad.Right); view.Press(Pad.A);
+            await Settle(200);
+            Assert.Equal(["Turbo"], machine.Asked);
+            // Down to the switch, then to the steps. Three quick presses are one change.
+            view.Press(Pad.Down); view.Press(Pad.Down); view.Press(Pad.Left);
+            await Settle(50);
+            for (var i = 0; i < 3; i++) view.Press(Pad.A);
+            await Settle(800);
+            Picture(window, "Power-changed");
+            Assert.Equal(["Turbo", "80"], machine.Asked);
+            view.Press(Pad.Up);
+            await Settle(50);
+            view.Press(Pad.A);
+            await Settle(800);
+            Assert.Equal(["Turbo", "80", "100"], machine.Asked);
+            await Settle(1200);
+            Assert.Equal(3, machine.Asked.Count);
+        }, machine);
+    }
+
+    private sealed class CountingMachine : IMachine
+    {
+        private readonly ExampleMachine _m = new();
+        public readonly List<string> Asked = [];
+        public string? SetMode(PowerMode mode) { Asked.Add(mode.ToString()); return _m.SetMode(mode); }
+        public string? SetCharge(int percent) { Asked.Add($"{percent}"); return _m.SetCharge(percent); }
+        public MachineInfo Info => _m.Info;
+        public LiveValues Live() => _m.Live();
+        public PowerValues? Power() => _m.Power();
+        public ScreenInfo? Screen() => _m.Screen();
+        public List<ServiceRow> Services() => _m.Services();
+        public string ToggleKeyboard() => "";
+        public void OpenSettings(string page) { }
+        public IReadOnlyList<string> Details() => [];
+        public bool? OnlyAtlasControl => null;
+        public string? SetOnlyAtlasControl(bool on) => null;
     }
 
     [Fact]

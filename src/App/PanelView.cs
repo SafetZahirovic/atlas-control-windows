@@ -224,7 +224,8 @@ public sealed class PanelView : UserControl
     private void FocusFirst()
     {
         var items = Items();
-        if (items.Count > 0) items[0].Focus(NavigationMethod.Directional);
+        // What is chosen now, else the first
+        if (items.Count > 0) (items.FirstOrDefault(c => c.Classes.Contains("accent")) ?? items[0]).Focus(NavigationMethod.Directional);
         else _scroll.Focus();
     }
 
@@ -265,7 +266,7 @@ public sealed class PanelView : UserControl
         return Ui.Stack([Ui.Head("Right now"), Ui.CardOf(grid), .. info.IsAtlas8 ? PowerCards() : [],
             Ui.Head("This device"),
             Ui.CardOf(Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows)),
-            NotYetCard("Changing power, fans and charge limit", "This build only shows them. Change them in PredatorSense.")]);
+            NotYetCard("Own watt limits and fan speeds", "The fans follow the power mode.")]);
     }
 
     private PowerValues? _power;
@@ -273,36 +274,104 @@ public sealed class PanelView : UserControl
 
     private Control[] PowerCards()
     {
-        TextBlock mode = Value(), watts = Value(), charge = Value(), fans = Value(), heat = Value();
+        TextBlock watts = Value(), fans = Value(), heat = Value(), limit = Value(), wrong = Ui.Note("");
+        wrong.Foreground = Ui.Warn;
+        wrong.IsVisible = false;
+        PowerMode[] modes = [PowerMode.Quiet, PowerMode.Balance, PowerMode.Turbo];
+        int? wanted = null;
+        ToggleSwitch on = null!;
+        Grid step = null!;
+        // Quick presses become one change, half a second after the last one.
+        var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        bool filling = false, first = true;
+
+        var pick = new UniformGrid { Rows = 1, ColumnSpacing = 6 };
+        foreach (var m in modes)
+        {
+            var b = Ui.Button(m.ToString(), () => Change(() => _machine.SetMode(m), p => p with { Mode = m }));
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            pick.Children.Add(b);
+        }
+        on = Ui.Switch(false, yes => { if (!filling) Limit(yes ? 80 : PowerCommand.NoLimit); });
+        limit.MinWidth = 44;
+        limit.TextAlignment = TextAlignment.Center;
+        limit.VerticalAlignment = VerticalAlignment.Center;
+        Button less = Ui.Button("−", () => Step(-5)), more = Ui.Button("+", () => Step(5));
+        step = Ui.Row("Stop charging at", "Starts again 5 % lower", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { less, limit, more } });
+        later.Tick += (_, _) =>
+        {
+            later.Stop();
+            if (wanted is not { } percent) return;
+            Change(() => _machine.SetCharge(percent), p => p with { ChargeLimit = percent });
+            wanted = null;
+        };
+
+        void Step(int by)
+        {
+            if ((wanted ?? _power?.ChargeLimit) is { } now and < PowerCommand.NoLimit) Limit(Math.Clamp((now + by) / 5 * 5, PowerCommand.LowestLimit, PowerCommand.HighestLimit));
+        }
+        void Limit(int percent) { wanted = percent; Fill(); later.Stop(); later.Start(); }
+
+        async void Change(Func<string?> change, Func<PowerValues, PowerValues> after)
+        {
+            // Show it at once. The next reading tells what the device really does.
+            if (_power is { } p) _power = after(p);
+            _changes++;
+            Fill();
+            var why = await Task.Run(change);
+            _changes--;
+            wrong.Text = $"Not changed: {why}";
+            wrong.IsVisible = why is not null;
+            _refresh?.Invoke();
+        }
+
         void Fill()
         {
             var p = _power;
-            mode.Text = p?.Mode?.ToString() ?? "–";
+            filling = true;
+            for (var i = 0; i < modes.Length; i++) { pick.Children[i].Classes.Set("accent", p?.Mode == modes[i]); pick.Children[i].IsEnabled = p?.Mode is not null; }
             watts.Text = p?.SteadyWatts is { } w ? $"{w} W, short {p.ShortWatts} W" : "–";
-            charge.Text = p?.ChargeLimit switch { null => "–", 100 => "Off", var c => $"{c} %" };
             fans.Text = $"{Rpm(p?.LeftFan)}  ·  {Rpm(p?.RightFan)}";
             heat.Text = p?.CpuTemperature is { } t ? $"{t} °C" : "–";
+            var charge = wanted ?? p?.ChargeLimit;
+            on.IsEnabled = charge is not null;
+            on.IsChecked = charge < PowerCommand.NoLimit;
+            step.IsEnabled = charge < PowerCommand.NoLimit;
+            step.Opacity = step.IsEnabled ? 1 : 0.4;
+            limit.Text = step.IsEnabled ? $"{charge} %" : "–";
+            filling = false;
         }
         Fill();
         var others = _refresh;
         _refresh = async () =>
         {
             others?.Invoke();
-            if (_asking) return;
+            if (_asking || _changes > 0) return;
             _asking = true;
-            try { _power = await Task.Run(_machine.Power); }
+            PowerValues? read;
+            try { read = await Task.Run(_machine.Power); }
             finally { _asking = false; }
+            // An answer from before a change is old news.
+            if (_changes > 0) return;
+            _power = read;
             Fill();
+            // Start on the mode that is on, so an early press of A changes nothing.
+            if (first && read is not null && pick.Children.Any(c => c.IsFocused)) pick.Children.FirstOrDefault(c => c.Classes.Contains("accent"))?.Focus(NavigationMethod.Directional);
+            first = false;
         };
         _refresh();
         return
         [
-            Ui.Head("Power and fans"),
-            Ui.CardOf(Ui.Row("Power mode", null, mode), Ui.Row("CPU may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat), Ui.Row("Charge limit", null, charge))
+            Ui.Head("Power mode"), pick, wrong,
+            Ui.CardOf(Ui.Row("CPU may use", null, watts), Ui.Row("Fans, left and right", null, fans), Ui.Row("CPU temperature", null, heat)),
+            Ui.Head("Battery"),
+            Ui.CardOf(Ui.Row("Charge limit", "Spares the battery", on), step)
         ];
         static TextBlock Value() => Ui.Text("–", color: Ui.Dim);
         static string Rpm(int? rpm) => rpm switch { null => "–", 0 => "Off", _ => $"{rpm} RPM" };
     }
+
+    private int _changes;
 
     private Control ScreenTab()
     {
@@ -420,7 +489,7 @@ public sealed class PanelView : UserControl
             Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; }, true))),
             saved,
             Ui.Head("This app"),
-            Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes nothing on the hardware"),
+            Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only the power mode and the charge limit, when you ask"),
                 Ui.Row("Close the app completely", "The buttons then work as before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
             Ui.Note("Unofficial. Not made or approved by Acer.")));
     }

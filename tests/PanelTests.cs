@@ -178,6 +178,8 @@ public class PanelTests
             view.Press(Pad.Left); view.Press(Pad.Left); view.Press(Pad.Left);
             await Next("Custom 18/18");
             Picture(window, "Power-custom");
+            // The first one below is for the fans, and the next one for the battery.
+            view.Press(Pad.Down); await Settle(50);
             view.Press(Pad.Down); await Settle(50);
             for (var i = 0; i < 3; i++) view.Press(Pad.Left);
             await Next("80 %");

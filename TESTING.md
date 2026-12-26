@@ -43,7 +43,7 @@
 ## When you are done
 
 1. Open the app settings (Y), and choose **Save**. The report goes to your Documents folder, and nothing is sent. It has your model, BIOS, Windows version, names of some programs, and which buttons were pressed. Read it before you share it.
-2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below, then delete the folder.
+2. Choose **Exit**. The app never starts by itself. To remove it, first turn off the switch below and choose **Remove** under Fans, then delete the folder.
 3. Set the back buttons back in PredatorSense.
 
 ## Power modes

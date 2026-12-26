@@ -28,6 +28,7 @@ public static class Log
             "Read this before you share it. It has program names, but no files, network names or accounts.", "",
             $"Model: {i.Maker} {i.Model}", $"BIOS: {i.Bios}", $"Windows: {i.Windows}", $"Screen: {machine.Screen()}", $"Power: {machine.Power()}",
             $"Predator button opens only Atlas Control: {machine.OnlyAtlasControl?.ToString() ?? "not available"}",
+            $"Pause games: {machine.PowerSettings.PauseGames}, left out: {string.Join(", ", machine.PowerSettings.LeftOut)}",
             $"PredatorSense: {machine.Acer}, M1 and M2: {machine.BackKeys()?.ToString() ?? "unknown"}, starts with Windows: {machine.StartsWithWindows}",
             $"Fan service: {(machine.FanControl is { } f ? f ? "installed" : "not installed" : "not available")}, {machine.PowerSettings.Fans}, {machine.Fans?.ToString() ?? "not in use"}",
             $"This app uses: {Environment.WorkingSet / 1048576} MB", "",

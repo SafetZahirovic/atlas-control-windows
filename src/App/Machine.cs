@@ -42,6 +42,15 @@ public interface IMachine
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
     bool StartsWithWindows { get; set; }
+    /// <summary>The game behind the panel, or null.</summary>
+    GameBehind? Game { get; }
+    void SetPauseGames(bool on);
+    void SetLeftOut(string game, bool leftOut);
+    /// <summary>Finds out if this window is a game. Not for the window's own thread.</summary>
+    void LookAtGame(nint window);
+    /// <summary>Pauses the game that was found, if the settings say so.</summary>
+    void PauseGame();
+    void GameGoesOn();
     ScreenInfo? Screen();
     List<ServiceRow> Services();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
@@ -87,6 +96,12 @@ public sealed class ExampleMachine : IMachine
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
     public bool StartsWithWindows { get; set; }
+    public GameBehind? Game { get; set; }
+    public void SetPauseGames(bool on) { PowerSettings.PauseGames = on; if (Game is { } g) Game = g with { Paused = on && !g.LeftOut && g.Never is null }; }
+    public void SetLeftOut(string game, bool leftOut) => Game = Game! with { LeftOut = leftOut, Paused = !leftOut };
+    public void LookAtGame(nint window) { }
+    public void PauseGame() { }
+    public void GameGoesOn() { }
     public ScreenInfo Screen() => new(1920, 1200, 120, 150);
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }

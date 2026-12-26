@@ -31,6 +31,10 @@ public sealed class PowerSettings
     public bool Shortcuts { get; set; }
     /// <summary>What M1 and M2 did before.</summary>
     public BackKeyMode? StockKeys { get; set; }
+    /// <summary>If the game is paused while the panel is open.</summary>
+    public bool PauseGames { get; set; }
+    /// <summary>Games that are never paused.</summary>
+    public List<string> LeftOut { get; set; } = [];
     public int[] FanPoints { get; set; } = [.. FanCurve.Default];
     /// <summary>What the device had before this app changed it, to go back to.</summary>
     public PowerMode? StockMode { get; set; }

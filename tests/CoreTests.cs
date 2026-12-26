@@ -508,4 +508,25 @@ public class CoreTests
     {
         foreach (var bad in new[] { null, "", "2", "9 0 1", "2 0 x", "0 0 1", "2 0 1 1" }) Assert.Null(AcerNote.Read(bad));
     }
+
+    [Theory]
+    [InlineData(@"E:\SteamLibrary\steamapps\common\Some Game\bin\x64\Game.exe", false, true)]
+    [InlineData(@"C:\XboxGames\Some Game\Content\Game.exe", false, true)]
+    [InlineData(@"C:\Games\Game.exe", true, true)]
+    [InlineData(@"C:\Games\Game.exe", false, false)]
+    [InlineData(@"C:\Windows\explorer.exe", true, false)]
+    [InlineData(@"C:\Program Files (x86)\Steam\steamwebhelper.exe", true, false)]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\Chrome.exe", true, false)]
+    [InlineData(@"D:\steamapps\common\x\chiaki.exe", true, false)]
+    public void Only_games_are_paused(string path, bool fills, bool game) => Assert.Equal(game, Games.IsGame(path, @"C:\Windows", () => fills));
+
+    [Fact]
+    public void Anti_cheat_is_looked_for_in_the_whole_game()
+    {
+        Assert.Equal(@"E:\S\steamapps\common\Some Game", Games.Folder(@"E:\S\steamapps\common\Some Game\bin\x64\Game.exe"));
+        Assert.Equal(@"C:\Games", Games.Folder(@"C:\Games\Game.exe"));
+        Assert.True(Games.IsGuard("EasyAntiCheat_EOS_Setup.exe") && Games.IsGuard("BEClient_x64.dll") && Games.IsGuard("start_protected_game.exe"));
+        Assert.False(Games.IsGuard("steam_api64.dll") || Games.IsGuard("Game.exe"));
+        Assert.True(Games.IsOnline(@"D:\steamapps\common\x\CS2.exe"));
+    }
 }

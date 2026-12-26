@@ -67,6 +67,7 @@ internal static class Check
                     Must(Native.ProcessName(Native.GetForegroundWindow()) == front, "the focus goes back");
                     other.Kill(true);
                 }
+                await TryPause(c, Must);
                 Toast.Show("Desktop mode is on", "Check");
                 await Task.Delay(700);
                 Log.Add(machine.ToggleKeyboard());
@@ -81,4 +82,53 @@ internal static class Check
         File.WriteAllText(file, Log.Report(machine) + "\n\n" + (bad.Count == 0 ? "ALL OK" : "FAILED: " + string.Join("; ", bad)));
         return bad.Count == 0 ? 0 : 1;
     }
+
+    /// <summary>Opens the panel over a stand-in for a game that is always busy.</summary>
+    private static async Task TryPause(Controller c, Action<bool, string> must)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "steamapps", "common", "Check");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "StandIn.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), file, true);
+        using var window = System.Diagnostics.Process.Start("conhost.exe", $"\"{file}\" /k for /L %i in (0,0,1) do @rem");
+        await Task.Delay(2500);
+        using var game = System.Diagnostics.Process.GetProcessesByName("StandIn").Single();
+        async Task<double> Work()
+        {
+            game.Refresh();
+            var before = game.TotalProcessorTime;
+            await Task.Delay(1000);
+            game.Refresh();
+            return (game.TotalProcessorTime - before).TotalMilliseconds;
+        }
+        async Task Panel(bool open) { if (open) c.Open("Check with a game"); else c.Close(); await Task.Delay(1200); }
+        try
+        {
+            await Panel(true);
+            must(await Work() > 200, "without the setting the game works on");
+            await Panel(false);
+            c.Machine.PowerSettings.PauseGames = true;
+            await Panel(true);
+            var paused = await Work();
+            must(c.Machine.Game is { Name: "StandIn", Paused: true } && paused == 0, $"game is paused: {c.Machine.Game}, {paused} ms work");
+            await Panel(false);
+            must(c.Machine.Game is { Paused: false } && await Work() > 200, "game goes on when the panel closes");
+            must(Native.ProcessName(Native.GetForegroundWindow()) == "StandIn", "the focus goes back to the game");
+            using (var other = System.Diagnostics.Process.Start(Environment.ProcessPath!, $"--pause-and-die {game.Id}"))
+            {
+                await other.WaitForExitAsync();
+                must(other.ExitCode == 0 && await Work() > 200, $"game goes on when the program that paused it is gone, code {other.ExitCode}");
+            }
+            c.Machine.PowerSettings.LeftOut = ["standin"];
+            await Panel(true);
+            must(c.Machine.Game is { LeftOut: true, Paused: false } && await Work() > 200, "a game that is left out works on");
+            await Panel(false);
+            c.Machine.PowerSettings.LeftOut = [];
+            c.Machine.PowerSettings.PauseGames = false;
+        }
+        finally { game.Kill(); window.Kill(true); }
+    }
+
+    /// <summary>Pauses a program and then ends without letting go, like a crash.</summary>
+    public static int PauseAndDie(int id) => GamePause.Hold(id, out _, out _) == 0 ? 0 : 1;
 }

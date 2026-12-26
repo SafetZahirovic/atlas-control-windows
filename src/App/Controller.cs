@@ -20,6 +20,7 @@ public sealed class Controller(IMachine machine, Action exit)
     private bool _open, _moving;
     private long _lastToggle = -1000;
 
+    public IMachine Machine => machine;
     public Window? Window => _window;
     public bool IsOpen => _open;
 
@@ -164,11 +165,18 @@ public sealed class Controller(IMachine machine, Action exit)
         var clock = Stopwatch.StartNew();
         for (var tries = 0; _open && !_moving; tries++)
         {
-            if (Native.GetForegroundWindow() == me) { Log.Add($"Panel has the focus after {clock.ElapsedMilliseconds} ms, {tries} tries"); return; }
+            if (Native.GetForegroundWindow() == me) { Log.Add($"Panel has the focus after {clock.ElapsedMilliseconds} ms, {tries} tries"); await Pause(); return; }
             if (tries == 4) { Log.Add($"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"); return; }
             _buttons.BringToFront(me);
             await Task.Delay(60);
         }
+    }
+
+    private async Task Pause()
+    {
+        // The game first gets a moment to notice that it isn't in front any more.
+        await Task.WhenAll(Task.Delay(120), Task.Run(() => machine.LookAtGame(_before)));
+        if (_open && !_moving) machine.PauseGame();
     }
 
     /// <summary>Counts the pictures drawn while the panel slides, to see if it is smooth.</summary>
@@ -192,6 +200,9 @@ public sealed class Controller(IMachine machine, Action exit)
         _moving = true;
         if (_pads is not null) _pads.PanelOpen = false;
         await _view!.SlideOut();
+        // Else the game gets the press that closed the panel.
+        if (machine.Game is { Paused: true }) for (var i = 0; i < 100 && _pads is { AnyHeld: true }; i++) await Task.Delay(20);
+        machine.GameGoesOn();
         var mine = OperatingSystem.IsWindows() && _window!.TryGetPlatformHandle()?.Handle == Native.GetForegroundWindow();
         // Give the focus back only if the user has not gone somewhere else.
         if (mine && _before != 0) Native.SetForegroundWindow(_before);

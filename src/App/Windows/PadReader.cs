@@ -12,6 +12,10 @@ internal sealed class PadReader(ButtonListener buttons)
     private volatile bool _panelOpen, _desktopOn;
     private int _active;
 
+    private volatile bool _held;
+    /// <summary>If a button is held on any controller.</summary>
+    public bool AnyHeld => _held;
+
     public event Action<Pad>? Panel;
     public event Action? OpenPanel, KeyboardKey;
     public bool PanelOpen { get => _panelOpen; set => _panelOpen = value; }
@@ -47,6 +51,7 @@ internal sealed class PadReader(ButtonListener buttons)
                         OpenPanel?.Invoke();
                     }
                 }
+                _held = _pads.Any(p => p is { } x && x.Buttons != 0);
                 var pad = _pads[_active] ?? default;
 
                 if (_panelOpen)

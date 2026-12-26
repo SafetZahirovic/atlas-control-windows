@@ -97,3 +97,19 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 **What you can't do meanwhile:** change the lights, the buttons, vibration or the sticks, and get BIOS or controller updates through PredatorSense.
 
 **A freshly installed Windows** needs none of Acer's software for the panel, the buttons, power modes, fans and the charge limit. This has not been tried yet.
+
+## Pausing the game
+
+**Controls → Pause the game while this is open** is off until you turn it on. Then the game behind the panel stops completely, so it can't react to the buttons, and goes on when you close the panel and let go of them. Nothing is put into the game, and there is no driver. If Atlas Control crashes, Windows lets the game go on.
+
+- **Save in the game before the first try.** Some games may not like it.
+- Leave out online games: open the panel over the game and turn off **Pause (its name)**.
+- Never paused: some well-known online games, games with known anti-cheat in their folder, and games that run as administrator. The list can't know every one.
+- Only games in the folders of Steam, Xbox, Epic and GOG are found, and other programs that fill the screen and read a controller. Browsers, video players and game streaming are left alone.
+
+| Try | Should happen |
+|---|---|
+| Open the panel over a game, move around and press A | Picture and sound stop, and nothing happens in the game |
+| Close with B | The game goes on, and doesn't get the B |
+| Leave the panel open for a minute, then close it | The game goes on, with sound |
+| The same with a borderless and a fullscreen game | The same |

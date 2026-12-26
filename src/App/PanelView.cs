@@ -505,9 +505,32 @@ public sealed class PanelView : UserControl
         log.FontFamily = new("Cascadia Mono, Consolas, Menlo, monospace");
         log.MinHeight = 190;
         log.Margin = new(0, 10);
-        void Update() => log.Text = string.Join("\n", Log.Last(9));
+        // Only this part changes when the game is found, so the frame stays where it is.
+        var gameRow = new StackPanel();
+        (GameBehind?, bool)? shown = null;
+        void Update()
+        {
+            log.Text = string.Join("\n", Log.Last(9));
+            var now = (Game: _machine.Game, On: _machine.PowerSettings.PauseGames);
+            if (shown == now) return;
+            shown = now;
+            var focused = gameRow.GetVisualDescendants().OfType<ToggleSwitch>().Any(t => t.IsFocused);
+            gameRow.Children.Clear();
+            if (now is not { Game: { } game, On: true }) return;
+            var use = Ui.Switch(!game.LeftOut, on => _machine.SetLeftOut(game.Name, !on));
+            gameRow.Children.Add(Ui.CardOf([game.Never is { } never ? Ui.Row(game.Name, $"Never paused. {never}")
+                : Ui.Row($"Pause {game.Name}", game.Paused ? "Paused now" : game.LeftOut ? "Keeps running" : "Not paused now", use)]));
+            if (focused) Dispatcher.UIThread.Post(() => use.Focus(NavigationMethod.Directional), DispatcherPriority.Loaded);
+        }
         _refresh = Update;
         Update();
+        Control[] games =
+        [
+            Ui.Head("Games"),
+            Ui.CardOf([Ui.Row("Pause the game while this is open", "So it doesn't react to the buttons you press here", Ui.Switch(_machine.PowerSettings.PauseGames, _machine.SetPauseGames))]),
+            gameRow,
+            Ui.Note("Picture and sound stop until you close the panel. Leave out online games, because a long pause can disconnect you. Games with known anti-cheat are never paused.")
+        ];
         var keys = Ui.Switch(false, _ => { });
         var keyNote = Ui.Note("");
         keyNote.Foreground = Ui.Warn;
@@ -548,7 +571,7 @@ public sealed class PanelView : UserControl
                 Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke())),
                 Ui.Row("M1 and M2 as shortcuts", "M1 + M2, M1 + RB and M1 + LB. Games can't use them then", keys)), keyNote,
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
-            .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
+            .. games, .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
     }
 
     private Control WindowsTab()

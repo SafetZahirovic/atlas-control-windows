@@ -15,6 +15,8 @@ internal static class Program
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");
         if (args is ["--acer", "on" or "off"]) return AcerSoftware.Set(args[1] == "on");
+        // For the build on GitHub only
+        if (args is ["--pause-and-die", var id] && int.TryParse(id, out var number)) return Check.PauseAndDie(number);
         using var one = new Mutex(true, LauncherCall.RunningName, out var first);
         if (!first) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Add($"Crash: {e.ExceptionObject}");

@@ -126,7 +126,7 @@ public class PanelTests
         view.Show("Controls");
         await Settle();
         await Settle(200);
-        for (var i = 0; i < 4; i++) { view.Press(Pad.Down); await Settle(30); }
+        for (var i = 0; i < 5; i++) { view.Press(Pad.Down); await Settle(30); }
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -261,6 +261,33 @@ public class PanelTests
         }, machine);
     }
 
+    [Fact]
+    public Task Games_can_be_paused_and_left_out()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            ToggleSwitch? Find(string name) => view.GetVisualDescendants().OfType<Grid>().Where(g => g.IsEffectivelyVisible && AllText(g).StartsWith(name)).SelectMany(g => g.GetVisualDescendants().OfType<ToggleSwitch>()).FirstOrDefault();
+            async Task Press(string name) { Find(name)!.Focus(); await Settle(30); view.Press(Pad.A); await Settle(1300); }
+            view.Show("Controls");
+            await Settle(200);
+            Assert.False(Find("Pause the game while")!.IsChecked);
+            machine.Game = new("Example Game", false, false, null);
+            await Press("Pause the game while");
+            Assert.Contains("Paused now", AllText(view));
+            Assert.True(Find("Pause the game while")!.IsFocused);
+            Picture(window, "Pause");
+            await Press("Pause Example Game");
+            Assert.Equal(["Pause True", "Leave out Example Game True"], machine.Asked);
+            Assert.Contains("Keeps running", AllText(view));
+            Assert.True(Find("Pause Example Game")!.IsFocused);
+            machine.Game = new("Example Game", false, false, "It has anti-cheat");
+            await Settle(1300);
+            Assert.Contains("Never paused. It has anti-cheat", AllText(view));
+            Assert.Null(Find("Pause Example Game"));
+        }, machine);
+    }
+
     private sealed class CountingMachine : IMachine
     {
         private readonly ExampleMachine _m = new();
@@ -279,6 +306,12 @@ public class PanelTests
         public AcerState Acer { get; set; } = AcerState.On;
         public string? SetAcer(bool on) => null;
         public bool StartsWithWindows { get; set; }
+        public GameBehind? Game { get => _m.Game; set => _m.Game = value; }
+        public void SetPauseGames(bool on) { Asked.Add($"Pause {on}"); _m.SetPauseGames(on); }
+        public void SetLeftOut(string game, bool leftOut) { Asked.Add($"Leave out {game} {leftOut}"); _m.SetLeftOut(game, leftOut); }
+        public void LookAtGame(nint window) { }
+        public void PauseGame() { }
+        public void GameGoesOn() { }
         public string? SetCharge(int percent) { Asked.Add($"{percent} %"); return _m.SetCharge(percent); }
         public MachineInfo Info => _m.Info;
         public LiveValues Live() => _m.Live();

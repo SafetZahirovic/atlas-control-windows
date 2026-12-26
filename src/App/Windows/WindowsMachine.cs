@@ -49,6 +49,32 @@ internal sealed partial class WindowsMachine : IMachine
         }, null, 0, Timeout.Infinite);
     }
 
+    private GamePause? _games;
+    private GamePause Pausing => _games ??= new(PowerSettings);
+    public GameBehind? Game => Pausing.Behind;
+    public void LookAtGame(nint window) => Pausing.Look(window);
+    public void PauseGame() => Pausing.Pause();
+    public void GameGoesOn() => Pausing.GoOn();
+
+    public void SetPauseGames(bool on)
+    {
+        PowerSettings.PauseGames = on;
+        ChangedPause();
+    }
+
+    public void SetLeftOut(string game, bool leftOut)
+    {
+        PowerSettings.LeftOut = [.. PowerSettings.LeftOut.Where(g => !g.Equals(game, StringComparison.OrdinalIgnoreCase)), .. leftOut ? [game] : Array.Empty<string>()];
+        ChangedPause();
+    }
+
+    private void ChangedPause()
+    {
+        Settings.Save(PowerSettings);
+        // A little later, so the game doesn't get the press that changed this.
+        _ = Task.Delay(400).ContinueWith(_ => Pausing.Again());
+    }
+
     public BackKeyMode? BackKeys() => NotAllowed is null ? Windows.BackKeys.Read() : null;
 
     public string? SetShortcuts(bool on)

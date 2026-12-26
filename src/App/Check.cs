@@ -90,7 +90,7 @@ internal static class Check
     {
         static bool Down(int key) => Native.GetAsyncKeyState(key) < 0;
         // Ctrl + Insert, and F9, which does nothing on the desktop
-        foreach (var (choice, keys) in new (int, int[])[] { (Core.PadKeys.Make(122, [116]), [0x11, 0x2D]), (Core.PadKeys.Make(57, []), [0x78]) })
+        foreach (var (choice, keys) in new (int, int[])[] { (Core.PadKeys.Make(122, [116]), [0x11, 0x2D]), (Core.PadKeys.Make(59, []), [0x78]) })
         {
             var tap = Sender.Tap(choice);
             await Task.Delay(30);

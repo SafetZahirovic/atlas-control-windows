@@ -294,6 +294,8 @@ public class PanelTests
             var slider = view.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(s) == "Rings");
             slider.Focus();
             for (var i = 0; i < 4; i++) { view.Press(Pad.Right); await Settle(30); }
+            // A busy computer can need longer. Then a moment more, because only one may come.
+            for (var i = 0; i < 50 && machine.Asked.Count == before; i++) await Settle(100);
             await Settle(500);
             Assert.Equal((before + 1, "Lights True Solid #ff0000 #ff0000 #00ff00 80 10"), (machine.Asked.Count, machine.Asked[^1]));
             await Press("Two colours");

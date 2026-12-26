@@ -7,12 +7,21 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args is ["--check", var file]) return Check.Run(file);
+        if (args is ["--check", var file, ..]) return Check.Run(file);
         using var one = new Mutex(true, @"Local\AtlasControlWindows", out var first);
         if (!first) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Add($"Crash: {e.ExceptionObject}");
         return Build().StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder Build() => AppBuilder.Configure<App>().UsePlatformDetect();
+    /// <summary>Without the graphics card the driver isn't loaded, which saves memory.</summary>
+    public static bool UseGraphicsCard { get; private set; }
+
+    public static AppBuilder Build()
+    {
+        var args = Environment.GetCommandLineArgs();
+        UseGraphicsCard = args.Contains("--gpu");
+        var app = AppBuilder.Configure<App>().UsePlatformDetect();
+        return UseGraphicsCard ? app : app.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software], CompositionMode = [Win32CompositionMode.RedirectionSurface] });
+    }
 }

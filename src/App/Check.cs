@@ -41,7 +41,7 @@ internal static class Check
                 await Task.Delay(1500);
                 var w = c.Window!;
                 Must(w.Bounds.Width * w.RenderScaling >= machine.Screen()!.Width - 2, $"panel covers the screen: {w.Bounds.Size} at {w.RenderScaling}");
-                Must(Log.Last(200).Any(l => l.Contains("Panel has the focus")), "panel gets the focus");
+                Must(Log.Last(200).Any(l => l.Contains("Panel has the focus")), "panel gets the focus at start");
                 Must(Log.Last(200).Any(l => l.Contains("Listening to the Atlas buttons: ready")), "raw input");
                 Must(Log.Last(200).Any(l => l.Contains("F22 (hold the Predator button): ready")), "hotkey F22");
                 Log.Add($"Memory with the panel open: {Environment.WorkingSet / 1048576} MB");
@@ -53,6 +53,20 @@ internal static class Check
                 await Task.Delay(700);
                 Must(c.IsOpen, "panel opens again");
                 c.Close();
+                await Task.Delay(700);
+                // Another program in front, as in real use
+                using (var other = System.Diagnostics.Process.Start("conhost.exe", "cmd.exe /k title Check"))
+                {
+                    await Task.Delay(2500);
+                    var front = Native.ProcessName(Native.GetForegroundWindow());
+                    c.Open("Check with another program");
+                    await Task.Delay(900);
+                    Must(front != "AtlasControl" && Native.GetForegroundWindow() == w.TryGetPlatformHandle()!.Handle, $"panel takes the focus from {front}");
+                    c.Close();
+                    await Task.Delay(700);
+                    Must(Native.ProcessName(Native.GetForegroundWindow()) == front, "the focus goes back");
+                    other.Kill(true);
+                }
                 Toast.Show("Desktop mode is on", "Check");
                 await Task.Delay(700);
                 Log.Add(machine.ToggleKeyboard());

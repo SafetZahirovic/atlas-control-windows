@@ -8,10 +8,12 @@ namespace AtlasControl.Windows;
 internal sealed class ButtonListener
 {
     private const uint WmInput = 0x00FF, WmHotkey = 0x0312, InputSink = 0x100;
-    private const int HoldKey = 1, KeyboardKey = 2;
+    private const int HoldKey = 1, KeyboardKey = 2, FocusKey = 3;
     private readonly Native.WndProc _proc;
     private readonly Shortcuts _shortcuts = new();
     private string _last = "";
+    private volatile bool _canFocus;
+    private nint _bring;
 
     public event Action<string>? OpenPanel;
     public event Action<Shortcut>? Shortcut;
@@ -22,6 +24,14 @@ internal sealed class ButtonListener
     public ButtonListener() => _proc = OnMessage;
 
     public void Start(ManualResetEventSlim? ready = null) => new Thread(() => Run(ready)) { IsBackground = true, Name = "Buttons" }.Start();
+
+    /// <summary>Gives a window the focus. Windows only lets a program do that after input meant for it, such as its own hotkey.</summary>
+    public void BringToFront(nint window)
+    {
+        if (!_canFocus) { Sender.Nudge(); Native.SetForegroundWindow(window); return; }
+        Interlocked.Exchange(ref _bring, window);
+        Sender.Press(0x87);
+    }
 
     private void Run(ManualResetEventSlim? ready)
     {
@@ -39,6 +49,9 @@ internal sealed class ButtonListener
         // 0x4000: once per press, not again and again while it is held
         Result("Hotkey F22 (hold the Predator button)", Native.RegisterHotKey(hwnd, HoldKey, 0x4000, 0x85));
         Result("Hotkey Ctrl+Alt+A", Native.RegisterHotKey(hwnd, KeyboardKey, 0x4000 | 0x0001 | 0x0002, 'A'));
+        // Only this app presses F24, see BringToFront
+        _canFocus = Native.RegisterHotKey(hwnd, FocusKey, 0x4000, 0x87);
+        Result("Hotkey F24 (for the focus)", _canFocus);
         ready?.Set();
         while (Native.GetMessageW(out var m, 0, 0, 0) > 0) Native.DispatchMessageW(ref m);
     }
@@ -49,7 +62,12 @@ internal sealed class ButtonListener
     {
         try
         {
-            if (msg == WmHotkey)
+            if (msg == WmHotkey && w == FocusKey)
+            {
+                var window = Interlocked.Exchange(ref _bring, 0);
+                if (window != 0) Native.SetForegroundWindow(window);
+            }
+            else if (msg == WmHotkey)
             {
                 var name = w == HoldKey ? "Predator button held (F22)" : "Ctrl+Alt+A";
                 Log.Add(name);

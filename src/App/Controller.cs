@@ -26,7 +26,7 @@ public sealed class Controller(IMachine machine, Action exit)
     public void Start()
     {
         var i = machine.Info;
-        Log.Add($"Start: {i.Model}, BIOS {i.Bios}, Windows {i.Windows}");
+        Log.Add($"Start: {i.Model}, BIOS {i.Bios}, Windows {i.Windows}, drawing with the {(Program.UseGraphicsCard ? "graphics card" : "CPU")}");
         _view = new PanelView(machine);
         _view.CloseAsked += Close;
         _view.ExitAsked += exit;
@@ -104,7 +104,8 @@ public sealed class Controller(IMachine machine, Action exit)
         if (_pads is not null) _pads.PanelOpen = true;
         _view!.SlideIn();
         Log.Add($"Panel shown after {clock.ElapsedMilliseconds} ms");
-        if (OperatingSystem.IsWindows()) DispatcherTimer.RunOnce(CheckFocus, TimeSpan.FromMilliseconds(120));
+        CountFrames(window);
+        if (OperatingSystem.IsWindows()) _ = TakeFocus();
     }
 
     private void Place(Window window)
@@ -119,14 +120,32 @@ public sealed class Controller(IMachine machine, Action exit)
         window.Height = screen.Bounds.Height / screen.Scaling;
     }
 
-    private void CheckFocus()
+    private async Task TakeFocus()
     {
-        if (!_open || _window?.TryGetPlatformHandle()?.Handle is not { } me) return;
-        if (Native.GetForegroundWindow() == me) { Log.Add("Panel has the focus"); return; }
-        Sender.Nudge();
-        Native.SetForegroundWindow(me);
-        _window.Activate();
-        DispatcherTimer.RunOnce(() => Log.Add(Native.GetForegroundWindow() == me ? "Panel has the focus, on the second try" : $"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"), TimeSpan.FromMilliseconds(120));
+        if (_window?.TryGetPlatformHandle()?.Handle is not { } me) return;
+        var clock = Stopwatch.StartNew();
+        for (var tries = 0; _open && !_moving; tries++)
+        {
+            if (Native.GetForegroundWindow() == me) { Log.Add($"Panel has the focus after {clock.ElapsedMilliseconds} ms, {tries} tries"); return; }
+            if (tries == 4) { Log.Add($"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"); return; }
+            _buttons.BringToFront(me);
+            await Task.Delay(60);
+        }
+    }
+
+    /// <summary>Counts the pictures drawn while the panel slides, to see if it is smooth.</summary>
+    private void CountFrames(Window window)
+    {
+        var clock = Stopwatch.StartNew();
+        var (count, last, longest) = (0, 0L, 0L);
+        void Frame(TimeSpan _)
+        {
+            var now = clock.ElapsedMilliseconds;
+            (count, longest, last) = (count + 1, Math.Max(longest, now - last), now);
+            if (now < 250) window.RequestAnimationFrame(Frame);
+            else Log.Add($"Slide: {count} frames in {now} ms, longest {longest} ms");
+        }
+        window.RequestAnimationFrame(Frame);
     }
 
     public async void Close()

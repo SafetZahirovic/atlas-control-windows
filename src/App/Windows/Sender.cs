@@ -34,7 +34,9 @@ internal static class Sender
     }
 
     /// <summary>A key that does nothing. After it, Windows lets this app come to the front.</summary>
-    public static void Nudge() => Send([Key(0xE8, true), Key(0xE8, false)]);
+    public static void Nudge() => Press(0xE8);
+
+    public static void Press(ushort key) => Send([Key(key, true), Key(key, false)]);
 
     private static void Send(List<Native.Input> list)
     {

@@ -23,7 +23,7 @@ internal static class Ui
         ["Controls"] = "M8 7h8a5.500 5.500 0 0 1 0 11h-8a5.500 5.500 0 0 1 0-11zM8 10.500v4M6 12.500h4M15 11.500h.01M17.500 14h.01",
         ["Windows"] = "M3.500 4.500h17v15h-17zM3.500 9h17",
         ["Settings"] = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 .01 0M9 15a2 2 0 1 0 .01 0",
-        ["Close"] = "M6 6l12 12M18 6l-12 12", ["Go"] = "M9 5l7 7-7 7", ["Back"] = "M15 5l-7 7 7 7"
+        ["Close"] = "M6 6l12 12M18 6l-12 12", ["Go"] = "M9 5l7 7-7 7", ["Back"] = "M15 5l-7 7 7 7", ["Down"] = "M5 9l7 7 7-7"
     };
 
     public static Control Icon(string name, double size = 22) => new Viewbox
@@ -80,6 +80,34 @@ internal static class Ui
         if (main) b.Classes.Add("accent");
         b.Click += (_, _) => click();
         return b;
+    }
+
+    /// <summary>Shows what is chosen, and opens a list under it.</summary>
+    /// <param name="note">One line under the list, for what the row has no room for.</param>
+    public static Button Drop(string title, IReadOnlyList<(int Value, string Name)> choices, int now, string shown, Action<int> chosen, string? note = null)
+    {
+        Button b = null!;
+        b = Button("", () => Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<PanelView>(b)?.OpenMenu(b, choices, now, note, chosen));
+        var down = Icon("Down", 15);
+        down.VerticalAlignment = VerticalAlignment.Center;
+        b.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new TextBlock { Text = shown, VerticalAlignment = VerticalAlignment.Center }, down } };
+        Avalonia.Automation.AutomationProperties.SetName(b, title);
+        return b;
+    }
+
+    /// <summary>A few choices next to each other in one row.</summary>
+    public static Control Segment(string title, IEnumerable<(int Value, string Name)> choices, int now, Action<int> chosen)
+    {
+        var s = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (value, name) in choices)
+        {
+            var b = Button(name, () => chosen(value), value == now);
+            (b.MinWidth, b.MinHeight, b.Padding, b.CornerRadius) = (64, 38, new(10, 0), new(5));
+            if (value != now) b.Background = Brushes.Transparent;
+            Avalonia.Automation.AutomationProperties.SetName(b, $"{title} {name}");
+            s.Children.Add(b);
+        }
+        return new Border { Background = Brush.Parse("#3D000000"), CornerRadius = new(7), Padding = new(3), Child = s };
     }
 
     /// <summary>A whole row that opens something.</summary>

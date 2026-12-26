@@ -151,12 +151,12 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 
 ## FPS limit
 
-**Graphics > FPS limit > Set up** gets what is missing: RTSS from Guru3D (18 MB) and a runtime from Microsoft. Windows asks for administrator rights once. **Remove** takes the setup away again, and leaves RTSS installed.
+**Graphics > FPS limit > Set up** gets what is missing: RTSS from Guru3D (18 MB) and a runtime from Microsoft. Windows asks for administrator rights once. **Graphics > RTSS > Remove** takes the setup away again, and leaves RTSS installed.
 
 | Try | Should happen |
 |---|---|
 | Limit 40 in a game | The overlay shows about 40, without a restart |
-| Move **Any limit** one step | One FPS more or less |
+| Choose **Another number**, and move it one step | One FPS more or less |
 | A new limit right after RTSS or the game started | It can take 20 seconds, because RTSS waits for Steam's overlay |
 | Off, while a game runs | No limit, and RTSS keeps running. It is closed within a minute after the game, if Atlas Control started it |
 | A game with anti-cheat, after its panel was opened once | The panel says RTSS stays out of it, from its next start |

@@ -29,6 +29,9 @@ public sealed class PanelView : UserControl
     private readonly Border _frame = new() { BorderBrush = Brushes.White, BorderThickness = new(2.5), CornerRadius = new(9), IsHitTestVisible = false, IsVisible = false };
     private readonly Canvas _above = new() { IsHitTestVisible = false };
     private readonly Panel _page = new();
+    // The list of a drop-down. It covers the page, so a touch beside it closes it.
+    private readonly Panel _menu = new() { Background = Brushes.Transparent, IsVisible = false };
+    private Button? _menuOf;
     private bool _touch;
     private readonly TextBlock _status = Ui.Text("", 14, Ui.Dim), _backHint = Ui.Text("Close", 13, Ui.Dim);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -99,6 +102,7 @@ public sealed class PanelView : UserControl
         _page.AddHandler(GotFocusEvent, (_, _) => PlaceFrame(), RoutingStrategies.Bubble, true);
         AddHandler(PointerPressedEvent, (_, _) => { _touch = true; PlaceFrame(); }, RoutingStrategies.Tunnel, true);
         AddHandler(KeyDownEvent, (_, _) => { _touch = false; PlaceFrame(); }, RoutingStrategies.Tunnel, true);
+        _menu.PointerPressed += (_, e) => { if (e.Source == _menu) CloseMenu(); };
         Show("Power");
     }
 
@@ -122,6 +126,7 @@ public sealed class PanelView : UserControl
     public Task SlideOut()
     {
         _timer.Stop();
+        CloseMenu(false);
         _scrim.Opacity = 0;
         _move.X = PanelWidth + 40;
         return Task.Delay(Slide + TimeSpan.FromMilliseconds(30));
@@ -151,7 +156,8 @@ public sealed class PanelView : UserControl
         _goBack = back;
         _backHint.Text = back is null ? "Close" : "Back";
         _page.Children.Clear();
-        _page.Children.AddRange([content, _above]);
+        CloseMenu(false);
+        _page.Children.AddRange([content, _menu, _above]);
         _scroll.Offset = default;
         if (_timer.IsEnabled) Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Loaded);
     }
@@ -184,14 +190,51 @@ public sealed class PanelView : UserControl
             var next = Moves.Next(items.Select(BoxOf).ToList(), now, d);
             if (next >= 0) Focus(items[next]);
             // Nothing further up or down: scroll, so text at the end can be read too.
-            if (next == now && d is Pad.Up or Pad.Down) _scroll.Offset += new Vector(0, d == Pad.Up ? -80 : 80);
+            if (next == now && !_menu.IsVisible && d is Pad.Up or Pad.Down) _scroll.Offset += new Vector(0, d == Pad.Up ? -80 : 80);
             return;
         }
     }
 
     public void Back()
     {
-        if (_goBack is { } back) back(); else CloseAsked?.Invoke();
+        if (_menu.IsVisible) CloseMenu();
+        else if (_goBack is { } back) back(); else CloseAsked?.Invoke();
+    }
+
+    internal void OpenMenu(Button of, IReadOnlyList<(int Value, string Name)> choices, int now, string? note, Action<int> chosen)
+    {
+        if (of.TranslatePoint(default, _page) is not { } at) return;
+        var list = new StackPanel { Spacing = 2 };
+        Button? first = null;
+        foreach (var (value, name) in choices)
+        {
+            var b = Ui.Button(name, () => { CloseMenu(); chosen(value); }, value == now);
+            (b.HorizontalAlignment, b.HorizontalContentAlignment) = (HorizontalAlignment.Stretch, HorizontalAlignment.Left);
+            if (value != now) b.Background = Brushes.Transparent;
+            Avalonia.Automation.AutomationProperties.SetName(b, $"{Avalonia.Automation.AutomationProperties.GetName(of)} {name}");
+            if (value == now || first is null) first = b;
+            list.Children.Add(b);
+        }
+        if (note is not null) { var n = Ui.Text(note, 13, Ui.Dim); n.Margin = new(14, 6, 14, 8); list.Children.Add(n); }
+        var width = Math.Max(of.Bounds.Width, 230);
+        var box = new Border { Width = width, Background = Brush.Parse("#2E323C"), BorderBrush = Brush.Parse("#30FFFFFF"), BorderThickness = new(1), CornerRadius = new(8), Padding = new(5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, BoxShadow = BoxShadows.Parse("0 8 28 0 #80000000"), Child = list };
+        box.Measure(new(width, double.PositiveInfinity));
+        // Under the button, or as far up as it needs to be seen whole.
+        var (top, bottom) = (_scroll.Offset.Y + 4, _scroll.Offset.Y + _scroll.Bounds.Height - _scroll.Padding.Top - _scroll.Padding.Bottom - 4);
+        box.Margin = new(0, Math.Max(top, Math.Min(at.Y + of.Bounds.Height + 6, bottom - box.DesiredSize.Height)), _page.Bounds.Width - at.X - of.Bounds.Width, 0);
+        _menu.Children.Clear();
+        _menu.Children.Add(box);
+        (_menuOf, _menu.IsVisible) = (of, true);
+        Dispatcher.UIThread.Post(() => { if (_menu.IsVisible) first?.Focus(NavigationMethod.Directional); }, DispatcherPriority.Loaded);
+    }
+
+    private void CloseMenu(bool back = true)
+    {
+        if (!_menu.IsVisible) return;
+        _menu.IsVisible = false;
+        _menu.Children.Clear();
+        if (back) _menuOf?.Focus(NavigationMethod.Directional);
+        _menuOf = null;
     }
 
     private void PlaceFrame()
@@ -216,7 +259,7 @@ public sealed class PanelView : UserControl
         else if (c is Button b) b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private List<Control> Items() => _scroll.GetVisualDescendants().OfType<Control>().Where(c => Equals(c.Tag, Ui.Nav) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
+    private List<Control> Items() => (_menu.IsVisible ? (Visual)_menu : _scroll).GetVisualDescendants().OfType<Control>().Where(c => Equals(c.Tag, Ui.Nav) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
 
     private Box BoxOf(Control c)
     {
@@ -245,7 +288,8 @@ public sealed class PanelView : UserControl
         var v = _machine.Live();
         _status.Text = $"{(v.BatteryPercent is { } p ? $"{p} %   " : "")}{DateTime.Now:HH:mm}";
         _live = v;
-        _refresh?.Invoke();
+        // A page that is drawn again would take the open list away.
+        if (!_menu.IsVisible) _refresh?.Invoke();
     }
 
     private LiveValues? _live;
@@ -586,7 +630,7 @@ public sealed class PanelView : UserControl
 
     private Control Graphics()
     {
-        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on));
+        var tab = new GraphicsTab(_machine, on => LimiterAsked?.Invoke(on), page => SetPage(() => Show("Graphics"), page), PageHead);
         _refresh = tab.Refresh;
         return tab.Page;
     }

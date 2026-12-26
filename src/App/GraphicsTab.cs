@@ -1,8 +1,6 @@
 using AtlasControl.Core;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Layout;
 using Avalonia.Threading;
 
 namespace AtlasControl;
@@ -17,12 +15,17 @@ internal sealed class GraphicsTab
     private bool _known;
     private readonly Action<bool> _setUp;
     private readonly DispatcherTimer _later = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Action<Control> _open;
+    private readonly Func<string, string, Control> _head;
+    private const int Another = -1;
     private int _slid;
+    private bool _own, _rtss, _fresh = true;
 
     /// <param name="setUp">Asked with true to set RTSS up, with false to take that away.</param>
-    public GraphicsTab(IMachine machine, Action<bool> setUp)
+    /// <param name="open">Shows a page that B leaves again.</param>
+    public GraphicsTab(IMachine machine, Action<bool> setUp, Action<Control> open, Func<string, string, Control> head)
     {
-        (_machine, _setUp) = (machine, setUp);
+        (_machine, _setUp, _open, _head) = (machine, setUp, open, head);
         _later.Tick += (_, _) => { _later.Stop(); _ = Do(() => _machine.SetFpsLimit(_slid)); };
         _page.Children.Add(Ui.Head("Intel graphics"));
         Read();
@@ -50,34 +53,45 @@ internal sealed class GraphicsTab
         finally { _one.Release(); }
     }
 
-    private IEnumerable<Control> Limit(LimiterState limiter, bool? staysOut, int intel)
+    /// <summary>Only RTSS limits. Without it there is no limiter, only the way to get it.</summary>
+    private Control Limit(LimiterState limiter, bool? staysOut)
     {
-        yield return Ui.Head("FPS limit");
         if (limiter != LimiterState.Ready)
         {
-            var go = Ui.Button("Set up", () => _setUp(true), true);
+            var go = Ui.Button("Set up", () => _setUp(true));
             AutomationProperties.SetName(go, "Set up the FPS limit");
-            yield return Ui.CardOf(Ui.Row(limiter == LimiterState.NotInstalled ? "Needs RTSS" : "RTSS isn't ready yet", limiter == LimiterState.NotInstalled ? "Free, from Guru3D. Windows asks once" : "Adds what is missing. Windows asks once", go));
-            yield return Ui.Note("RivaTuner Statistics Server limits frames inside the game, so it works in nearly all of them. This downloads what is missing from its makers' own servers: RTSS from Guru3D, and a runtime from Microsoft.");
-            yield break;
+            return Ui.CardOf(Ui.Row("FPS limit", limiter == LimiterState.NotInstalled ? "Needs RTSS, a free download" : "RTSS isn't set up yet", go));
         }
         var now = _machine.PowerSettings.FpsLimit;
-        var grid = new UniformGrid { Columns = 4, ColumnSpacing = 6, RowSpacing = 6 };
-        foreach (var fps in FpsLimit.Quick)
+        var own = _own || !FpsLimit.Quick.Contains(now);
+        var game = _machine.Game;
+        var where = game is null || staysOut is null ? "For all games" : Games.Protected(game) ? $"Not in {game.Name}, because of anti-cheat" : staysOut.Value ? $"Off in {game.Name}" : "For all games";
+        var rows = new List<Control>
         {
-            var b = Ui.Button(fps == 0 ? "Off" : $"{fps}", () => { _later.Stop(); _ = Do(() => _machine.SetFpsLimit(fps)); });
-            (b.HorizontalAlignment, b.Padding, b.FontSize) = (HorizontalAlignment.Stretch, new(2, 0), 14);
-            AutomationProperties.SetName(b, $"FPS limit {(fps == 0 ? "Off" : fps)}");
-            b.Classes.Set("accent", fps == now);
-            grid.Children.Add(b);
+            Ui.Row("FPS limit", where, Ui.Drop("FPS limit", [.. FpsLimit.Quick.Select(f => (f, Fps(f))), (Another, "Another number")], own ? Another : now, Fps(now), fps =>
+            {
+                _later.Stop();
+                _own = fps == Another;
+                _ = Do(() => fps == Another ? null : _machine.SetFpsLimit(fps));
+            }, "Can take 20 seconds just after a game starts."))
+        };
+        if (own)
+        {
+            var any = Ui.Slide("Another number", FpsLimit.Lowest, FpsLimit.Highest, 1);
+            any.Sub.IsVisible = false;
+            any.Slider.Value = now == 0 ? 60 : now;
+            any.Value.Text = Fps(now);
+            any.Slider.ValueChanged += (_, e) => { _slid = (int)e.NewValue; any.Value.Text = Fps(_slid); _later.Stop(); _later.Start(); };
+            rows.Add(any.Row);
         }
-        yield return grid;
-        var any = Ui.Slide("Any limit", FpsLimit.Lowest, FpsLimit.Highest, 1);
-        any.Sub.IsVisible = false;
-        any.Slider.Value = now == 0 ? 60 : now;
-        any.Value.Text = now == 0 ? "Off" : $"{now} FPS";
-        any.Slider.ValueChanged += (_, e) => { _slid = (int)e.NewValue; any.Value.Text = $"{_slid} FPS"; _later.Stop(); _later.Start(); };
-        yield return Ui.CardOf(any.Row);
+        rows.Add(Ui.GoRow("RTSS", "Leave a game out, or remove it", () => { (_rtss, _fresh) = (true, true); _page.Children.Clear(); _open(_page); Read(); }));
+        return Ui.CardOf(rows);
+        static string Fps(int fps) => fps == 0 ? "Off" : $"{fps} FPS";
+    }
+
+    private IEnumerable<Control> RtssPage(bool? staysOut)
+    {
+        yield return _head("RTSS", "Limits the FPS inside the game");
         if (staysOut is { } o && _machine.Game is { } game)
         {
             if (Games.Protected(game)) yield return Ui.CardOf(Ui.Row($"Not in {game.Name}", $"{game.Never}. RTSS stays out of it"));
@@ -85,19 +99,13 @@ internal sealed class GraphicsTab
             {
                 var use = Ui.Switch(!o, on => _ = Do(() => _machine.SetLimiterStaysOut(!on)));
                 AutomationProperties.SetName(use, "Limit this game");
-                yield return Ui.CardOf(Ui.Row($"Limit {game.Name} too", "Counts after the game restarts", use));
+                yield return Ui.CardOf(Ui.Row($"Limit {game.Name}", "Counts after the game restarts", use));
             }
-        }
-        if (intel > 0)
-        {
-            var clear = Ui.Button("Turn off", () => _ = Do(() => _machine.SetGraphics(GraphicsField.FrameLimit, 0)));
-            AutomationProperties.SetName(clear, "Turn off Intel's limit");
-            yield return Ui.CardOf(Ui.Row($"Intel's own limit is {intel} FPS", "It holds some games back too", clear));
         }
         var gone = Ui.Button("Remove", () => _setUp(false));
         AutomationProperties.SetName(gone, "Remove the FPS limit");
-        yield return Ui.Note("For all games. A change can take 20 seconds after the game starts. RTSS puts a file of its own into the games. Leave out online games with anti-cheat that aren't known here.");
-        yield return Ui.CardOf(Ui.Row("Without RTSS", "It stays installed, but isn't used", gone));
+        yield return Ui.CardOf(Ui.Row("Don't use RTSS", "Then there is no FPS limit. RTSS stays installed", gone));
+        yield return Ui.Note("RTSS puts a file of its own into games. It stays out of games where anti-cheat is found. Leave out other online games yourself: open the panel over the game, and turn it off here.");
     }
 
     private void Show(GraphicsValues? v, LimiterState limiter, bool? staysOut)
@@ -105,63 +113,69 @@ internal sealed class GraphicsTab
         // The same button keeps the controller, because the page is drawn again.
         var at = _page.GetVisualDescendantsOf<Control>().FirstOrDefault(c => c.IsFocused) is { } f ? AutomationProperties.GetName(f) : null;
         var parts = new List<Control>();
+        if (_rtss) parts.AddRange(RtssPage(staysOut));
         if (_wrong is not null) { var w = Ui.Note($"Not changed: {_wrong}"); w.Foreground = Ui.Warn; parts.Add(w); }
         _wrong = null;
-        parts.AddRange(Limit(limiter, staysOut, v?.Now(GraphicsField.FrameLimit) ?? 0));
+        if (!_rtss)
+        {
+            parts.Add(Limit(limiter, staysOut));
+            parts.AddRange(Intel(v));
+        }
+        _page.Children.Clear();
+        _page.Children.AddRange(parts);
+        var fresh = _fresh;
+        _fresh = false;
+        if (at is null && !fresh) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            var all = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
+            (all.FirstOrDefault(c => at is not null && AutomationProperties.GetName(c) == at) ?? (fresh ? all.FirstOrDefault() : null))?.Focus(Avalonia.Input.NavigationMethod.Directional);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private IEnumerable<Control> Intel(GraphicsValues? v)
+    {
         if (v is null || v.All.Count == 0)
         {
-            parts.AddRange([Ui.Head("Intel graphics"), Ui.Note("Intel's graphics driver doesn't answer, so nothing can be shown or changed here.")]);
-            _page.Children.Clear();
-            _page.Children.AddRange(parts);
-            return;
+            yield return Ui.Head("Intel graphics");
+            yield return Ui.Note("Intel's graphics driver doesn't answer, so nothing can be shown or changed here.");
+            yield break;
         }
-
         if (v.Game is { } game)
         {
             var own = Ui.Switch(v.Own is not null, on => _ = Do(() => _machine.SetOwnGraphics(on)));
             AutomationProperties.SetName(own, "Own settings");
-            parts.Add(Ui.CardOf(Ui.Row($"Own settings for {game}", v.Own is not null ? "Changes count for this game only" : "Now the same as all games", own)));
+            yield return Ui.CardOf(Ui.Row($"Own settings for {game}", v.Own is not null ? "Intel changes now count for this game only" : "Now the same as all games", own));
         }
-        else parts.Add(Ui.Note("For all games. Open the panel over a game to give it settings of its own."));
 
-        void Add(GraphicsField f, string title, string note, IEnumerable<(int Value, string Name)> choices, int columns)
+        Control Line(GraphicsField f, string title, string? sub, Control right)
         {
-            if (!v.Has(f)) return;
-            var now = v.Now(f);
-            var grid = new UniformGrid { Columns = columns, ColumnSpacing = 6, RowSpacing = 6 };
-            foreach (var (value, name) in choices)
-            {
-                var b = Ui.Button(name, () => _ = Do(() => _machine.SetGraphics(f, value)));
-                (b.HorizontalAlignment, b.Padding, b.FontSize) = (HorizontalAlignment.Stretch, new(2, 0), 14);
-                AutomationProperties.SetName(b, $"{title} {name}");
-                b.Classes.Set("accent", value == now);
-                grid.Children.Add(b);
-            }
-            parts.AddRange([Ui.Head(title), grid]);
-            if (choices.All(c => c.Value != now)) note = $"Now automatic, chosen in another app. {note}";
-            var line = Ui.Note(note);
-            if (GraphicsRules.Misses(f, v))
-            {
-                line.Text = $"Not for {v.Game}: it uses {GraphicsRules.Names(v.GameDraws)}, and Intel offers this for {GraphicsRules.Names(v.Works[f])}.";
-                line.Foreground = Ui.Warn;
-            }
-            parts.Add(line);
+            var miss = GraphicsRules.Misses(f, v);
+            var row = Ui.Row(title, miss ? $"Not in {GraphicsRules.Names(v.GameDraws)} games" : sub, right);
+            if (miss) ((TextBlock)((StackPanel)row.Children[0]).Children[1]).Foreground = Ui.Warn;
+            return row;
+        }
+        Button Drop(GraphicsField f, string title, IEnumerable<(int Value, string Name)> choices, string? note = null)
+        {
+            var (now, list) = (v.Now(f), choices.ToList());
+            // Another app can choose what isn't offered here.
+            return Ui.Drop(title, list, now, list.FirstOrDefault(c => c.Value == now).Name ?? "Automatic", value => _ = Do(() => _machine.SetGraphics(f, value)), note);
         }
 
-        string For(GraphicsField f) => v.Works.TryGetValue(f, out var w) && w != 0 ? $"Works with {GraphicsRules.Names(w)}." : "";
-        Add(GraphicsField.LowLatency, "Low latency", $"The game reacts faster to buttons. Boost also keeps the clock up, which costs power. {For(GraphicsField.LowLatency)}", GraphicsRules.Latency, 3);
-        // The driver only takes this for one game at a time.
-        if (v.Own is not null) Add(GraphicsField.FrameGeneration, "XeSS frame generation", "Only in games that have it, when it is on in the game. Counts after the game restarts.", GraphicsRules.Generation, 4);
-        else if (v.Has(GraphicsField.FrameGeneration)) parts.AddRange([Ui.Head("XeSS frame generation"), Ui.Note("2x, 3x or 4x can be chosen for one game, with own settings.")]);
-        Add(GraphicsField.FrameSync, "Frame sync", $"Smooth hides torn pictures without VSync's delay. Screen limit stops at the screen's refresh rate. {For(GraphicsField.FrameSync)}", GraphicsRules.Syncs.Where(s => (v.Syncs & s.Value) != 0), 4);
-        Add(GraphicsField.Endurance, "Endurance Gaming", $"Fewer frames for a longer battery, only without charger. Counts after the game restarts. {For(GraphicsField.Endurance)}", GraphicsRules.Endurance, 4);
-        if (v.MostSharp > 0) Add(GraphicsField.Sharpness, "Sharpness of the screen", "For everything on the screen, not only this game.", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")), v.MostSharp + 1);
-        parts.Add(Ui.Note("The driver keeps these settings itself. Intel's app shows the same, and they stay without Atlas Control."));
-
-        _page.Children.Clear();
-        _page.Children.AddRange(parts);
-        if (at is null) return;
-        Dispatcher.UIThread.Post(() => _page.GetVisualDescendantsOf<Control>().FirstOrDefault(c => Equals(c.Tag, Ui.Nav) && AutomationProperties.GetName(c) == at)?.Focus(Avalonia.Input.NavigationMethod.Directional), DispatcherPriority.Loaded);
+        var rows = new List<Control>();
+        if (v.Has(GraphicsField.LowLatency)) rows.Add(Line(GraphicsField.LowLatency, "Low latency", "Boost uses more power", Ui.Segment("Low latency", GraphicsRules.Latency, v.Now(GraphicsField.LowLatency), value => _ = Do(() => _machine.SetGraphics(GraphicsField.LowLatency, value)))));
+        if (v.Has(GraphicsField.FrameGeneration))
+        {
+            // The driver only takes this for one game at a time.
+            var drop = Drop(GraphicsField.FrameGeneration, "XeSS frame generation", GraphicsRules.Generation, "Counts after the game restarts.");
+            drop.IsEnabled = v.Own is not null;
+            rows.Add(Line(GraphicsField.FrameGeneration, "XeSS frame generation", v.Own is null ? "Needs own settings for a game" : "Only in games that have it", drop));
+        }
+        if (v.Has(GraphicsField.FrameSync)) rows.Add(Line(GraphicsField.FrameSync, "Frame sync", null, Drop(GraphicsField.FrameSync, "Frame sync", GraphicsRules.Syncs.Where(s => (v.Syncs & s.Value) != 0), "Smooth hides torn pictures without VSync's delay.")));
+        if (v.Has(GraphicsField.Endurance)) rows.Add(Line(GraphicsField.Endurance, "Endurance Gaming", "Saves battery, only without charger", Drop(GraphicsField.Endurance, "Endurance Gaming", GraphicsRules.Endurance, "Counts after the game restarts.")));
+        if (rows.Count > 0) { yield return Ui.Head("Intel graphics"); yield return Ui.CardOf(rows); }
+        if (v.Has(GraphicsField.Sharpness) && v.MostSharp > 0)
+            yield return Ui.CardOf(Ui.Row("Sharpness", "For the whole screen", Drop(GraphicsField.Sharpness, "Sharpness", Enumerable.Range(0, v.MostSharp + 1).Select(i => (i, i == 0 ? "Off" : $"{i}")))));
     }
 }
 

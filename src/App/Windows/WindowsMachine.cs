@@ -98,7 +98,9 @@ internal sealed partial class WindowsMachine : IMachine
     public string? SetFpsLimit(int fps)
     {
         // Two limits at once only make it uneven.
-        if (fps > 0) ChangeGraphics((g, now, _) => now.All.GetValueOrDefault(GraphicsField.FrameLimit) == 0 ? null : g.Set(GraphicsField.FrameLimit, 0, null));
+        if (fps > 0) ChangeGraphics((g, now, game) =>
+            (now.All.GetValueOrDefault(GraphicsField.FrameLimit) == 0 ? null : g.Set(GraphicsField.FrameLimit, 0, null))
+            ?? (game is null || (now.Own?.GetValueOrDefault(GraphicsField.FrameLimit) ?? 0) == 0 ? null : g.Set(GraphicsField.FrameLimit, 0, game)));
         var ours = PowerSettings.LimiterIsOurs;
         var wrong = Rtss.Set(fps, ref ours);
         Log.Add($"FPS limit {(fps == 0 ? "off" : fps)}: {wrong ?? "done"}");

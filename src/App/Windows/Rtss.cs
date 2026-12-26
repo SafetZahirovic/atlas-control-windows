@@ -71,14 +71,15 @@ internal static unsafe class Rtss
         lock (One)
         {
             if (!Runs) return true;
-            if (GameRuns()) return false;
+            if (GameRuns() is not null) return false;
             // When asked to close, RTSS only hides, so the task ends it.
             Tasks("/run", "/tn", Close);
             return Wait(() => !Runs);
         }
     }
 
-    private static bool GameRuns()
+    /// <summary>The program that keeps RTSS open, or null.</summary>
+    internal static string? GameRuns()
     {
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (var p in Process.GetProcesses())
@@ -87,12 +88,12 @@ internal static unsafe class Rtss
                 try
                 {
                     if (p.Id == Environment.ProcessId || p.MainWindowHandle == 0 || GamePause.PathOf(p.Id) is not { } path || !Games.IsGame(path, windows, () => true)) continue;
-                    if (Games.InLibrary(path) || p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith("RTSSHooks", StringComparison.OrdinalIgnoreCase)) && GraphicsRules.Draws(p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName)) != DrawsWith.Unknown) return true;
+                    if (Games.InLibrary(path) || p.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.StartsWith("RTSSHooks", StringComparison.OrdinalIgnoreCase)) && GraphicsRules.Draws(p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName)) != DrawsWith.Unknown) return path;
                 }
                 // Closed meanwhile, or it runs as administrator and says nothing.
                 catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
             }
-        return false;
+        return null;
     }
 
     private static bool Wait(Func<bool> until)

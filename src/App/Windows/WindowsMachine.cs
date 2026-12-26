@@ -41,7 +41,8 @@ internal sealed partial class WindowsMachine : IMachine
             // Until it worked once, because the controller can come later than the app.
             if (PowerSettings.Shortcuts && (first || woke)) first = Windows.BackKeys.Set(BackKeyMode.Shortcuts) is not null;
             // Twice, because the controller can still be starting. Not forever, if it never works.
-            if (woke) (_lightTurns, _lightTries) = (2, 0);
+            if (woke) { (_lightTurns, _lightTries) = (2, 0); (_padTurns, _padTries) = (2, 0); }
+            if (_padTurns > 0 && PowerSettings.Pad.Count > 0 && _padTries++ < 12) lock (_padLock) if (PadSetup.Set(PowerSettings.Pad, []) is null) { _padSet = PowerSettings.Pad; _padTurns--; }
             if (_lightTurns > 0 && PowerSettings.Lights.Enabled && _lightTries++ < 12 && Windows.Lights.Set(PowerSettings.Lights) is null) _lightTurns--;
             _keys?.Change(5000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
@@ -91,7 +92,37 @@ internal sealed partial class WindowsMachine : IMachine
         return null;
     }
 
-    private int _lightTurns = 2, _lightTries;
+    private int _lightTurns = 2, _lightTries, _padTurns = 2, _padTries;
+    private readonly Lock _padLock = new();
+    // What this app set last, which can be something that is only being tried
+    private Dictionary<PadField, int> _padSet = [];
+
+    public Dictionary<PadField, int>? ReadPad()
+    {
+        if (NotAllowed is not null) return null;
+        try { var p = PadSetup.Read(); return Enum.GetValues<PadField>().ToDictionary(f => f, f => PadPlan.Get(p, f)); }
+        catch (Exception e) { Log.Add($"Controller settings: {e.Message}"); return null; }
+    }
+
+    public string? SetPad(Dictionary<PadField, int> values, bool keep)
+    {
+        if (NotAllowed is { } not) return not;
+        lock (_padLock)
+        {
+            var to = PadPlan.Clean(values);
+            var back = _padSet.Keys.Union(PowerSettings.Pad.Keys).Where(f => !to.ContainsKey(f)).ToList();
+            if (PadSetup.Set(to, back) is { } wrong) return wrong;
+            _padSet = to;
+            // Already set, so nothing has to be done again after the start.
+            _padTurns = 0;
+            if (!keep) return null;
+            PowerSettings.Pad = to;
+            Settings.Save(PowerSettings);
+            return null;
+        }
+    }
+
+    public void TestVibration() => PadSetup.Shake();
 
     public string? SetLights(LightSettings lights)
     {
@@ -118,6 +149,7 @@ internal sealed partial class WindowsMachine : IMachine
         if (choice != PowerChoice.None) _keeper.Choose(choice, steady, brief);
         _fans.Afresh();
         (_lightTurns, _lightTries) = (2, 0);
+        (_padTurns, _padTries) = (2, 0);
         return null;
     }
 

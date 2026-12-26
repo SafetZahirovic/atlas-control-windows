@@ -598,4 +598,56 @@ public class CoreTests
         Assert.Equal(("#00aaff", "#00aaff", "#ff00aa", LightEffect.Solid, 100, 0), (s.Left, s.Right, s.Second, s.Effect, s.Brightness, s.Speed));
         foreach (var c in new[] { "#ff0000", "#00ff00", "#0000ff", "#ff00aa", "#ffffff" }) { var (h, v) = Rgb.Read(c)!.Value.Place(); Assert.Equal(c, Rgb.Of(h, v).ToString()); }
     }
+
+    // Read from an Atlas 8, except the parts that aren't used here
+    private static byte[] RealPlan()
+    {
+        var p = new byte[PadPlan.Length];
+        Convert.FromHexString("0101").CopyTo(p, 34);
+        for (var i = 0; i < 12; i++) Convert.FromHexString($"010400{i + 1:X2}00000000").CopyTo(p, 58 + i * 8);
+        foreach (var at in new[] { 186, 355 }) Convert.FromHexString("010400FF00000000").CopyTo(p, at);
+        Convert.FromHexString("0106000064130000000000000000000106000064140000000000000000000101050000000000000164000000000001010500000000000001640000000000").CopyTo(p, 524);
+        return p;
+    }
+
+    [Fact]
+    public void The_plan_of_the_controller_is_understood()
+    {
+        var p = RealPlan();
+        Assert.True(PadPlan.IsKnown(p));
+        foreach (var f in Enum.GetValues<PadField>().Where(f => f <= PadField.Y)) Assert.Equal(PadPlan.Name(f), PadPlan.NameOf(PadPlan.Get(p, f)));
+        Assert.Equal(["Nothing", "Nothing"], new[] { PadField.M1, PadField.M2 }.Select(f => PadPlan.NameOf(PadPlan.Get(p, f))));
+        Assert.Equal([1, 1, 5, 100, 5, 100, 0, 100, 0, 100], Enum.GetValues<PadField>().Where(f => f > PadField.M2).Select(f => PadPlan.Get(p, f)));
+        p[524 + 30] = 9;
+        Assert.False(PadPlan.IsKnown(p));
+        Assert.Throws<InvalidDataException>(() => PadPlan.Edit(p, []));
+    }
+
+    [Fact]
+    public void Only_the_chosen_parts_of_the_plan_change()
+    {
+        var before = RealPlan();
+        var after = PadPlan.Edit(before, new Dictionary<PadField, int> { [PadField.A] = 10, [PadField.M1] = 9, [PadField.LeftStickDead] = 12, [PadField.VibrationLeft] = 50 });
+        Assert.Equal([34, 58 + 64 + 3, 189, 556], Enumerable.Range(0, before.Length).Where(i => before[i] != after[i]));
+        var writes = PadPlan.Changes(before, after).ToList();
+        Assert.Equal(["0F00003C2101002202" + "3201", "0F00003C2101007A08" + "0104000A00000000", "0F00003C210100BA08" + "0104000900000000", "0F00003C2101022A10" + "01010C00000000000001640000000000"], writes.Select(w => Convert.ToHexString(w, 0, 9 + w[8])));
+        Assert.All(writes, w => Assert.Equal(64, w.Length));
+        Assert.Empty(PadPlan.Changes(before, PadPlan.Back(after, before, Enum.GetValues<PadField>())));
+        Assert.Equal(9, PadPlan.Get(PadPlan.Back(after, before, [PadField.A]), PadField.M1));
+    }
+
+    [Fact]
+    public void Odd_controller_settings_are_refused()
+    {
+        foreach (var (f, v) in new[] { (PadField.A, 0), (PadField.A, 17), (PadField.LeftStickDead, 41), (PadField.LeftStickFull, 20), (PadField.VibrationLeft, 0), (PadField.VibrationLeft, 101), ((PadField)99, 1) })
+        {
+            Assert.False(PadPlan.Allowed(f, v), $"{f} {v}");
+            Assert.Empty(PadPlan.Clean(new() { [f] = v }));
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => PadPlan.Edit(RealPlan(), new Dictionary<PadField, int> { [PadField.B] = 200 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PadPlan.Ask(560, 55));
+        Assert.Empty(PadPlan.Clean(null));
+        var json = System.Text.Json.JsonSerializer.Serialize(new PowerSettings { Pad = new() { [PadField.A] = 10 } });
+        Assert.Equal(10, System.Text.Json.JsonSerializer.Deserialize<PowerSettings>(json)!.Pad[PadField.A]);
+    }
 }

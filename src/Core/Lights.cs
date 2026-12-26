@@ -69,7 +69,7 @@ public sealed class LightSettings
 /// <remarks>From the Atlas Control plugin for Linux and LibHandheld. Only the controller's working memory is changed; what it has stored stays.</remarks>
 public static class RingLights
 {
-    public const int Offset = 586, Length = 883, Chunk = 55;
+    public const int Offset = 586, Length = 883, Chunk = PadMessage.Chunk;
     private const int Leds = 4;
     private static readonly int[] Beats = [100, 15, 70, 10, 0, 0, 0, 0];
     private static readonly Rgb[] Flames = [new(0xff, 0x5a, 0), new(0xff, 0x20, 0), new(0xff, 0x80, 0), new(0xa0, 0x10, 0), new(0xff, 0x3c, 0), new(0xff, 0x70, 0), new(0xc0, 0x18, 0), new(0xff, 0x4a, 0)];
@@ -127,12 +127,11 @@ public static class RingLights
         void Put(int at, Rgb c) => (to[at], to[at + 1], to[at + 2]) = (c.R, c.G, c.B);
     }
 
-    public static byte[] Ask(int at, int count) => Message(0x04, 0, at, count, []);
-    public static byte[] Write(int at, ReadOnlySpan<byte> data) => Message(0x21, 1, at, data.Length, data);
+    public static byte[] Ask(int at, int count) => Message(0x04, at, count, []);
+    public static byte[] Write(int at, ReadOnlySpan<byte> data) => Message(0x21, at, data.Length, data);
 
     /// <summary>What the controller answered, or null when it was an answer to something else.</summary>
-    public static byte[]? Answer(ReadOnlySpan<byte> r, int at, int count) =>
-        r.Length == 64 && r[0] == 0x10 && r[3] == 0x3C && r[4] == 0x05 && r[5] == 1 && BinaryPrimitives.ReadUInt16BigEndian(r[6..]) == Offset + at && r[8] == count ? r.Slice(9, count).ToArray() : null;
+    public static byte[]? Answer(ReadOnlySpan<byte> r, int at, int count) => PadMessage.Answer(r, Offset + at, count);
 
     /// <summary>The writes that turn one section into another.</summary>
     public static IEnumerable<byte[]> Changes(byte[] from, byte[] to)
@@ -144,16 +143,9 @@ public static class RingLights
         for (var i = first; i < end; i += Chunk) yield return Write(i, to.AsSpan(i, Math.Min(Chunk, end - i)));
     }
 
-    private static byte[] Message(byte command, byte profile, int at, int count, ReadOnlySpan<byte> data)
-    {
+    private static byte[] Message(byte command, int at, int count, ReadOnlySpan<byte> data) =>
         // Nothing outside the lights is ever asked for or changed.
-        if (at < 0 || count is < 1 or > Chunk || at + count > Length) throw new ArgumentOutOfRangeException(nameof(at));
-        var m = new byte[64];
-        (m[0], m[3], m[4], m[5], m[8]) = (0x0F, 0x3C, command, profile, (byte)count);
-        BinaryPrimitives.WriteUInt16BigEndian(m.AsSpan(6), (ushort)(Offset + at));
-        data.CopyTo(m.AsSpan(9));
-        return m;
-    }
+        at >= 0 && at + count <= Length ? PadMessage.Make(command, Offset + at, count, data) : throw new ArgumentOutOfRangeException(nameof(at));
 }
 
 /// <summary>The logo on the back, which has its own light chip.</summary>

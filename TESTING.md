@@ -1,6 +1,6 @@
 # First test on the Atlas 8
 
-**This build can change three things on the device, when you choose them: the power mode with its watts, the charge limit, and the speed of the fans.** Both are read back, and only on a BIOS we know (1.03 and 1.05). It doesn't touch the lights or controller settings, and it turns no services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
+**This build can change these things on the device, when you choose them: the power mode with its watts, the charge limit, the speed of the fans, the lights, and the controller's buttons, vibration, sticks and triggers.** All except the back light are read back, and power and fans only change on a BIOS we know (1.03 and 1.05). It turns none of Windows' own services off. Desktop mode does move the mouse and press keys, but only while you have it on. One switch, off by default, changes a Windows setting: see [below](#only-one-panel).
 
 ## Before you start
 
@@ -94,7 +94,7 @@ The device decides again:
 
 Files, drivers, Acer Care Center and the Device Enabling service stay as they are. If one step fails, it puts everything back. The same switch turns it all on again, the way it was. Do that before you remove Atlas Control.
 
-**What you can't do meanwhile:** change the buttons, vibration or the sticks, and get BIOS or controller updates through PredatorSense.
+**What you can't do meanwhile:** get BIOS or controller updates through PredatorSense.
 
 **A freshly installed Windows** needs none of Acer's software for the panel, the buttons, power modes, fans and the charge limit. This has not been tried yet.
 
@@ -130,3 +130,23 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Every effect | It moves. The back joins in or is steady |
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
+
+## Buttons, vibration and sticks
+
+**Controls → Controller** has a page for each. The controller does all of it by itself, so it works in every game, without a driver.
+
+- Only the controller's working memory is changed, as with the lights. The app sets your choices again at the start and after sleep.
+- New buttons go back by themselves after 15 seconds, unless you press **Keep**. So a mistake can't lock you out.
+- **Put back** sets things to how they were before this app changed them, which can differ from the factory settings.
+- View, Menu, the Predator button and the button on the left can't be changed. Neither can a tap and a hold do different things.
+- M1 and M2 only work as buttons while **M1 and M2 as shortcuts** is off.
+
+| Try | Should happen |
+|---|---|
+| Swap A with B, then wait 15 seconds | The buttons are swapped, then normal again |
+| Swap, then Keep | They stay swapped, also in a game |
+| M1 works as A, with shortcuts off | M1 is A in a game |
+| Vibration at 100 %, then Test | First the left motor, then the right one, and strong |
+| Still in the middle at 20 % | Small stick movements do nothing |
+| A trigger, Full from 50 % | Half a pull is a full pull |
+| Sleep and wake, and restart | Your choices come back within about 15 seconds |

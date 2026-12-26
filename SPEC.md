@@ -10,7 +10,7 @@ The conditions:
 
 1. **The Predator button must be tested first.** Its press can be read without Acer's software. We now know [what opens PredatorSense](#the-predator-button). A switch in the app stops only that, and it works on a real Atlas 8.
 2. **It can't be on top of everything.** It works over the desktop and borderless games. A game in true exclusive fullscreen will probably minimise while the panel is open.
-3. **Not every feature should come along.** Some are already in Windows, some only make sense on Linux, and remapping every button would need extra drivers.
+3. **Not every feature should come along.** Some are already in Windows, some only make sense on Linux, and different jobs for a tap and a hold of a button would need extra drivers.
 4. **Only one program may control the hardware at a time.**
 
 **Before building: the gap is small.** [Winhanced](https://www.winhanced.com/faq) 1.0 came out on 30 November 2026. It is free, has an in-game overlay, and lists full support for the Atlas 8: power, fans, charge limit, lighting and all buttons. [WSGM](https://github.com/KillerPixelCrew/WSGM) (open source) supports it too. Both are large programs with a game library or a Steam mode. What is left for us is a *small* panel that keeps Windows and PredatorSense as they are. Ask people if they want that before writing code.
@@ -21,7 +21,7 @@ The wish was to replace PredatorSense and also keep the normal Windows 11 experi
 
 > Windows stays as it is. The app needs nothing from PredatorSense, so it also works on a freshly installed Windows without Acer's software. Where PredatorSense is installed, one switch turns it off, and the same switch brings it back. Nothing is removed.
 
-**Decided on 26 December 2026.** Still missing before it replaces everything: what the buttons do, vibration, stick settings, and BIOS and controller updates.
+**Decided on 26 December 2026.** Still missing before it replaces everything: BIOS and controller updates.
 
 **More than that:** Turn off all of Acer's services and apps, as WSGM's Full mode does. That gives the fewest conflicts, but there are good reasons not to start there:
 
@@ -205,9 +205,11 @@ Acer's own light service can overwrite the colours (**?**).
 | Atlas Control | In Windows | Sure? | When |
 |---|---|---|---|
 | Predator button | See [below](#the-predator-button) | V / ? | 1 |
-| Back buttons M1 and M2 in games | **Likely possible** in the controller's working memory. Not together with [shortcuts](#desktop-mode) | V: read back, ?: in games | 2 |
-| All other buttons, tap and hold | **Different, large.** Needs a virtual controller and a driver that hides the real one. Steam Input, PredatorSense or Winhanced can do it | V: how WSGM does it | – |
-| Vibration strength | **Likely the same** memory setting | I | 2 |
+| Back buttons M1 and M2 in games | **Built,** in the controller's working memory. Not together with [shortcuts](#desktop-mode) | V: read back, ?: in games | 1 |
+| D-pad, A, B, X, Y, LB, RB and stick presses work as another button | **Built,** the same way. The controller has a table for it | I: same layout as M1, ?: in games | 1 |
+| Sticks and triggers: dead zone, full from | **Built,** the same way | V: read back, ?: in games | 1 |
+| View, Menu and the front buttons, and a tap and a hold with different jobs | **Different, large.** Needs a virtual controller and a driver that hides the real one. Steam Input, PredatorSense or Winhanced can do it | V: how WSGM does it | – |
+| Vibration strength | **Built,** the same memory setting | V: read back | 1 |
 | Softer vibration | **Different** | ? | 3 |
 | Turn off the built-in controller | **Different.** No safe way known that also lets you turn it on again without touch | ? | 3 |
 

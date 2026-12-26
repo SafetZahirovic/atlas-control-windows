@@ -11,7 +11,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
     public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights, SetPad and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -40,6 +40,12 @@ public interface IMachine
     string? SetShortcuts(bool on);
     /// <summary>Sets the lights, or puts the rings back when own lights are off.</summary>
     string? SetLights(LightSettings lights);
+    /// <summary>What the controller has now. Null when it doesn't answer. Not for the window's own thread.</summary>
+    Dictionary<PadField, int>? ReadPad();
+    /// <summary>Sets these in the controller. What was set before and isn't in here goes back to how it was.</summary>
+    /// <param name="keep">False while trying: then it isn't saved.</param>
+    string? SetPad(Dictionary<PadField, int> values, bool keep);
+    void TestVibration();
     AcerState Acer { get; }
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
@@ -96,6 +102,21 @@ public sealed class ExampleMachine : IMachine
     public BackKeyMode? BackKeys() => _keys;
     public string? SetShortcuts(bool on) { _keys = on ? BackKeyMode.Shortcuts : BackKeyMode.Buttons; return null; }
     public string? SetLights(LightSettings lights) { PowerSettings.Lights = lights; return null; }
+    private static readonly Dictionary<PadField, int> Factory = Enum.GetValues<PadField>().ToDictionary(f => f, f => f switch
+    {
+        PadField.M1 => 17, PadField.M2 => 18, <= PadField.Y => (int)f + 1, PadField.VibrationLeft or PadField.VibrationRight => 50,
+        PadField.LeftStickDead or PadField.RightStickDead => 5, PadField.LeftTriggerStart or PadField.RightTriggerStart => 0, _ => 100
+    });
+    private Dictionary<PadField, int> _pad = new(Factory);
+    public Dictionary<PadField, int> ReadPad() => new(_pad);
+    public string? SetPad(Dictionary<PadField, int> values, bool keep)
+    {
+        _pad = new(Factory);
+        foreach (var (f, v) in values) _pad[f] = v;
+        if (keep) PowerSettings.Pad = values;
+        return null;
+    }
+    public void TestVibration() { }
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
     public bool StartsWithWindows { get; set; }

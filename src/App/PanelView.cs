@@ -562,16 +562,28 @@ public sealed class PanelView : UserControl
                     ? new Control[] { Ui.Row("Predator button opens only Atlas Control", "PredatorSense stays closed, but keeps running", Ui.Switch(only, on => OnlyAtlasControlAsked?.Invoke(on))) } : [],
                 .. acer == AcerState.PartlyOff ? new Control[] { Ui.Row("Bring all of it back", null, Ui.Button("Turn on", () => AcerAsked?.Invoke(true))) } : []]),
             Ui.Note(acer == AcerState.On
-                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows. You can't change what the buttons do meanwhile."
-                : "Turn it on again to change what the buttons do, or to look for BIOS updates.")
+                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows."
+                : "Turn it on again to look for BIOS updates.")
         ];
         return Ui.Stack([Ui.Head("Desktop mode"),
             Ui.CardOf(
                 Ui.Row("Controller as mouse", "Starts when you close this panel. M1 + M2 also turns it on or off", Ui.Switch(DesktopModeOn, on => DesktopModeAsked?.Invoke(on))),
                 Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke())),
                 Ui.Row("M1 and M2 as shortcuts", "M1 + M2, M1 + RB and M1 + LB. Games can't use them then", keys)), keyNote,
+            Ui.Head("Controller"),
+            Ui.CardOf(
+                Ui.GoRow("Buttons", "What each button works as, also M1 and M2", () => PadPage().Buttons()),
+                Ui.GoRow("Vibration", "The strength of both motors", () => PadPage().Vibration()),
+                Ui.GoRow("Sticks and triggers", "Dead zones, and how far to push", () => PadPage().Sticks())),
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
             .. games, .. predator, Ui.Head("What the buttons send"), Ui.CardOf(log)]);
+    }
+
+    private PadPages? _pad;
+    private PadPages PadPage()
+    {
+        _refresh = null;
+        return _pad ??= new(_machine, SetPage, PageHead, () => Show("Controls"));
     }
 
     private Control WindowsTab()

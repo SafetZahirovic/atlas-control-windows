@@ -29,6 +29,7 @@ public static class Log
             $"Model: {i.Maker} {i.Model}", $"BIOS: {i.Bios}", $"Windows: {i.Windows}", $"Screen: {machine.Screen()}", $"Power: {machine.Power()}",
             $"Predator button opens only Atlas Control: {machine.OnlyAtlasControl?.ToString() ?? "not available"}",
             $"Lights: {(OperatingSystem.IsWindows() && machine.Info.IsAtlas8 ? Windows.Lights.Look() : "not here")}",
+            $"Controller: {(OperatingSystem.IsWindows() && machine.Info.IsAtlas8 ? Windows.PadSetup.Look() : "not here")}",
             $"Pause games: {machine.PowerSettings.PauseGames}, left out: {string.Join(", ", machine.PowerSettings.LeftOut)}",
             $"PredatorSense: {machine.Acer}, M1 and M2: {machine.BackKeys()?.ToString() ?? "unknown"}, starts with Windows: {machine.StartsWithWindows}",
             $"Fan service: {(machine.FanControl is { } f ? f ? "installed" : "not installed" : "not available")}, {machine.PowerSettings.Fans}, {machine.Fans?.ToString() ?? "not in use"}",

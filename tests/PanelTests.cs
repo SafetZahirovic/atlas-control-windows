@@ -126,7 +126,7 @@ public class PanelTests
         view.Show("Controls");
         await Settle();
         await Settle(200);
-        for (var i = 0; i < 5; i++) { view.Press(Pad.Down); await Settle(30); }
+        for (var i = 0; i < 8; i++) { view.Press(Pad.Down); await Settle(30); }
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -305,6 +305,79 @@ public class PanelTests
     }
 
     [Fact]
+    public Task Pad_buttons_go_back_unless_they_are_kept()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name || b.Content is Visual v && AllText(v).StartsWith(name)));
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            view.Show("Controls");
+            await Settle(100);
+            await Press("Buttons");
+            Picture(window, "Pad-buttons");
+            await Press("M1 works as");
+            Picture(window, "Pad-pick");
+            await Press("A");
+            Assert.Equal(["Try M1=9"], machine.Asked);
+            Assert.Contains("Keep these buttons?", AllText(view));
+            Picture(window, "Pad-keep");
+            // Keep is chosen already, so A is enough.
+            view.Press(Pad.A);
+            await Settle(300);
+            Assert.Equal(["Try M1=9", "Keep M1=9"], machine.Asked);
+            Assert.DoesNotContain("Keep these buttons?", AllText(view));
+            view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).IsChecked = true;
+            await Settle(300);
+            Assert.Equal("Try M1=9 A=10 B=9 X=12 Y=11", machine.Asked[^1]);
+            Assert.Equal([PadField.M1], machine.PowerSettings.Pad.Keys);
+            // Somewhere else in the panel meanwhile
+            view.Show("Lights");
+            await Settle((PadPages.TrialSeconds + 1) * 1000);
+            Assert.Equal("Try M1=9", machine.Asked[^1]);
+            Assert.Equal("Lights", view.Tab);
+            Assert.Contains("Own lights", AllText(view));
+        }, machine);
+    }
+
+    [Fact]
+    public Task Pad_vibration_and_sticks()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || b.Content is Visual v && AllText(v).StartsWith(name)));
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Move(string name, Pad to, int times)
+            {
+                view.GetVisualDescendants().OfType<Slider>().First(s => Avalonia.Automation.AutomationProperties.GetName(s) == name).Focus();
+                for (var i = 0; i < times; i++) { view.Press(to); await Settle(20); }
+                await Settle(700);
+            }
+            view.Show("Controls");
+            await Settle(100);
+            await Press("Vibration");
+            Picture(window, "Pad-vibration");
+            await Move("Left motor", Pad.Right, 3);
+            Assert.Equal(["Keep VibrationLeft=65"], machine.Asked);
+            await Move("Left motor", Pad.Left, 20);
+            Assert.Equal("Keep VibrationLeft=1", machine.Asked[^1]);
+            await Press("Test");
+            Assert.Equal("Test", machine.Asked[^1]);
+            view.Press(Pad.B);
+            await Settle(100);
+            Assert.Contains("Desktop mode", AllText(view));
+            await Press("Sticks and triggers");
+            Picture(window, "Pad-sticks");
+            await Move("Right stick Still in the middle", Pad.Right, 4);
+            Assert.Equal("Keep VibrationLeft=1 RightStickDead=9", machine.Asked[^1]);
+            await Press("Put back");
+            Assert.Equal("Keep VibrationLeft=1", machine.Asked[^1]);
+            Assert.Equal(5, view.GetVisualDescendants().OfType<Slider>().First(s => Avalonia.Automation.AutomationProperties.GetName(s) == "Right stick Still in the middle").Value);
+        }, machine);
+    }
+
+    [Fact]
     public Task Games_can_be_paused_and_left_out()
     {
         var machine = new CountingMachine();
@@ -350,6 +423,9 @@ public class PanelTests
         public string? SetAcer(bool on) => null;
         public bool StartsWithWindows { get; set; }
         public string? SetLights(LightSettings l) { Asked.Add($"Lights {l.Enabled} {l.Effect} {l.Left} {l.Right} {l.Logo} {l.Brightness} {l.Speed}"); return _m.SetLights(l); }
+        public Dictionary<PadField, int>? ReadPad() => _m.ReadPad();
+        public string? SetPad(Dictionary<PadField, int> v, bool keep) { Asked.Add($"{(keep ? "Keep" : "Try")} {string.Join(" ", v.Select(x => $"{x.Key}={x.Value}"))}".Trim()); return _m.SetPad(v, keep); }
+        public void TestVibration() => Asked.Add("Test");
         public GameBehind? Game { get => _m.Game; set => _m.Game = value; }
         public void SetPauseGames(bool on) { Asked.Add($"Pause {on}"); _m.SetPauseGames(on); }
         public void SetLeftOut(string game, bool leftOut) { Asked.Add($"Leave out {game} {leftOut}"); _m.SetLeftOut(game, leftOut); }

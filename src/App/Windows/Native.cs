@@ -17,6 +17,7 @@ internal static class Native
     [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public MouseInput Mouse; [FieldOffset(0)] public KeyInput Key; }
     [StructLayout(LayoutKind.Sequential)] public struct Input { public uint Type; public InputUnion U; }
     [StructLayout(LayoutKind.Sequential)] public struct XGamepad { public ushort Buttons; public byte LT, RT; public short LX, LY, RX, RY; }
+    [StructLayout(LayoutKind.Sequential)] public struct XVibration { public ushort Left, Right; }
     [StructLayout(LayoutKind.Sequential)] public struct XState { public uint Packet; public XGamepad Pad; }
     [StructLayout(LayoutKind.Sequential)] public struct Memory { public uint Length, Load; public ulong Total, Free, PageTotal, PageFree, VirtualTotal, VirtualFree, Extended; }
     // The first four are BOOLEAN bytes, then four spare bytes, then numbers
@@ -61,6 +62,7 @@ internal static class Native
     [DllImport("kernel32")] public static extern bool CloseHandle(nint h);
     [DllImport("kernel32", EntryPoint = "K32GetProcessMemoryInfo")] public static extern bool GetProcessMemoryInfo(nint h, out ProcessMemory m, uint size);
     [DllImport("powrprof")] public static extern uint CallNtPowerInformation(int level, nint input, uint inSize, out Battery b, uint outSize);
+    [DllImport("xinput1_4")] public static extern uint XInputSetState(uint slot, ref XVibration vibration);
     [DllImport("xinput1_4")] public static extern uint XInputGetState(uint slot, out XState state);
     [DllImport("advapi32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern nint OpenSCManagerW(string? machine, string? db, uint access);
     [DllImport("advapi32")] public static extern bool CloseServiceHandle(nint h);

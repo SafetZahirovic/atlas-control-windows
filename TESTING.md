@@ -160,6 +160,8 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sharpness 5, then off | Letters get sharper at once, and go back |
 | Change something in Intel's app, then open the panel | It shows the same |
 
+**DirectX 12, tried on 26 December 2026** in the Onimusha: Way of the Sword demo (with OptiScaler, its frame generation off): the general limit of 30 did nothing, also when it was on before the game started (60 FPS). Low latency was on Boost at that start. Not tried yet: a start with low latency off, a game without OptiScaler, and a VRR maximum in a scene that runs faster than it.
+
 ## Performance overlay
 
 **Overlay** has four levels, like on SteamOS. It is a window of its own that clicks go through. Nothing is put into the game.

@@ -6,10 +6,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Side by side, so it takes less time. Each part has its own computer.
 jobs:
-  windows:
+  tests:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
@@ -23,6 +24,21 @@ jobs:
           dotnet-version: 10.0.x
       - name: Tests
         run: dotnet test tests
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      AVALONIA_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
       - name: Make the download
         shell: pwsh
         run: |
@@ -39,15 +55,58 @@ jobs:
           Copy-Item "$n/skiasharp.nativeassets.win32/*/THIRD-PARTY-NOTICES.txt" out/AtlasControl/licenses/SkiaSharp.txt
           Copy-Item THIRD_PARTY_NOTICES.md, TESTING.md out/AtlasControl
           Get-ChildItem out/AtlasControl -Recurse | Select-Object Name, Length
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AtlasControl-windows
+          path: out/AtlasControl
+
+  switches:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: AtlasControl-windows
+          path: out/AtlasControl
       - name: Try the Predator button switch
         shell: powershell
         run: .github/try-button-switch.ps1
-      - name: Try the fan service
-        shell: powershell
-        run: .github/try-fan-service.ps1
       - name: Try turning Acer's software off
         shell: powershell
         run: .github/try-acer-switch.ps1
+
+  fans:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: AtlasControl-windows
+          path: out/AtlasControl
+      - name: Try the fan service
+        shell: powershell
+        run: .github/try-fan-service.ps1
+
+  program:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: AtlasControl-windows
+          path: out/AtlasControl
       - name: Try the real program
         shell: pwsh
         run: |
@@ -68,7 +127,3 @@ jobs:
           name: check
           path: check
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: AtlasControl-windows
-          path: out/AtlasControl

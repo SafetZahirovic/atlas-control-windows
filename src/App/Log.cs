@@ -1,17 +1,43 @@
 namespace AtlasControl;
 
-/// <summary>What happened since the start. Only in memory, until the user saves the test report.</summary>
+/// <summary>What happened. The app that is running also keeps it in a file on this device, so a crash can be traced later. Nothing is sent.</summary>
 public static class Log
 {
     private const int Max = 1500;
     private static readonly Queue<string> Lines = new();
     public static event Action? Added;
+    private const long MaxFile = 512 * 1024;
+    private static StreamWriter? _file;
+
+    public static string Usual => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AtlasControl", "events.txt");
+
+    /// <summary>Also writes everything from now on to this file. When it is large, it becomes the one before, and that one goes.</summary>
+    public static void Keep(string file)
+    {
+        lock (Lines)
+        {
+            try
+            {
+                _file?.Dispose();
+                _file = null;
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                if (File.Exists(file) && new FileInfo(file).Length > MaxFile) File.Move(file, Path.ChangeExtension(file, ".before.txt"), true);
+                _file = new(new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true };
+                _file.WriteLine();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _file = null; }
+        }
+    }
 
     public static void Add(string text)
     {
         lock (Lines)
         {
-            Lines.Enqueue($"{DateTime.Now:HH:mm:ss.fff}  {text}");
+            var now = DateTime.Now;
+            Lines.Enqueue($"{now:HH:mm:ss.fff}  {text}");
+            // A full disk must not stop anything else.
+            try { _file?.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.fff}  {text}"); }
+            catch (IOException) { _file = null; }
             while (Lines.Count > Max) Lines.Dequeue();
         }
         Added?.Invoke();

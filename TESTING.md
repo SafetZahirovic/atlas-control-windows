@@ -131,6 +131,12 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
 
+## When a game crashes
+
+The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also after a restart: when the panel opened, when a game was paused and went on, and which power mode was chosen. It has names of programs, but no accounts or networks, and nothing is sent. When it passes 512 KB, the next start begins a new one and keeps one older.
+
+**26 December 2026, Onimusha: Way of the Sword demo with OptiScaler:** Intel's driver failed (LiveKernelEvent 141, page fault in DirectX 12 compute) about 5 seconds after a pause of 10 seconds in which the power went from 20 to 40 W. Four pauses of 10 seconds without a change of power were fine. The same fault came earlier that day, before the app could pause games. The cause is not known.
+
 ## Keyboard keys and shortcuts
 
 - **Controls > Buttons**, a button, **Keyboard or mouse**: the controller sends that key itself, and the game doesn't get the button any more. It goes back by itself after 15 seconds unless you keep it.

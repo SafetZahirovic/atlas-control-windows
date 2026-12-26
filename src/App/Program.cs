@@ -34,6 +34,7 @@ internal static class Program
         if (args is ["--pause-and-die", var id] && int.TryParse(id, out var number)) return Check.PauseAndDie(number);
         using var one = new Mutex(true, LauncherCall.RunningName, out var first);
         if (!first) return 0;
+        Log.Keep(Log.Usual);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Add($"Crash: {e.ExceptionObject}");
         return Build().StartWithClassicDesktopLifetime(args);
     }

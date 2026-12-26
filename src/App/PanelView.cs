@@ -683,7 +683,7 @@ public sealed class PanelView : UserControl
         var saved = Ui.Note("");
         SetPage(() => Show(tab), Ui.Stack(PageHead("App settings", "Opens with the button at the top, or Y"),
             Ui.Head("Test report"),
-            Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; }, true))),
+            Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. The app also keeps its own list. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; }, true))),
             saved,
             Ui.Head("This app"),
             Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only what you ask for"),

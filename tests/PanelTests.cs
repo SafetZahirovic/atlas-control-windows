@@ -392,6 +392,35 @@ public class PanelTests
     }
 
     [Fact]
+    public void Events_are_kept_in_a_file()
+    {
+        var folder = Directory.CreateTempSubdirectory("atlas-events").FullName;
+        var file = Path.Combine(folder, "new", "events.txt");
+        try
+        {
+            Log.Keep(file);
+            Log.Add("First run");
+            // Can be read while the app runs, and a second start adds to it.
+            Assert.Contains("First run", Read(file));
+            Log.Keep(file);
+            Log.Add("Second run");
+            Assert.Matches(@"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  First run[\s\S]*Second run", Read(file));
+            Log.Add(new string('x', 600_000));
+            Log.Keep(file);
+            Log.Add("Third run");
+            Assert.DoesNotContain("First run", Read(file));
+            Assert.Contains("Second run", Read(Path.Combine(folder, "new", "events.before.txt")));
+        }
+        finally
+        {
+            Log.Keep(Path.Combine(folder, "end.txt"));
+            Directory.Delete(Path.Combine(folder, "new"), true);
+        }
+
+        static string Read(string f) { using var r = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return r.ReadToEnd(); }
+    }
+
+    [Fact]
     public Task Overlay_can_be_chosen()
     {
         var machine = new CountingMachine();

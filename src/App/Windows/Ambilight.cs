@@ -36,15 +36,19 @@ internal sealed class Ambilight
     private void Run()
     {
         string? said = null;
+        var wait = 1;
         while (!_stop)
         {
+            var before = Painted;
             try { Follow(ref said); }
             catch (Exception e)
             {
                 // Also when Windows shows its own secure screen, or changes the resolution
                 if (e.Message != said) Log.Add($"Ambilight waits: {said = e.Message}");
             }
-            for (var i = 0; i < 20 && !_stop; i++) Thread.Sleep(100);
+            // Longer each time, because the lock screen can stay for hours
+            wait = Painted > before ? 1 : Math.Min(wait * 2, 10);
+            for (var i = 0; i < wait * 10 && !_stop; i++) Thread.Sleep(100);
         }
     }
 

@@ -47,7 +47,7 @@ public sealed class OptiScaler(Func<IEnumerable<string>> libraries, string keep,
     private static readonly string[] WineOnly = ["cabinet.dll", "cabinet_wine.dll"];
 
     private const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    private static readonly Regex SkipExe = new("crash|redist|setup|unins|launcher|report|prereq|dotnet|cefprocess|subprocess|helper|benchmark_tool|directx|quicksfv|touchup|cleanup|activation|installer", Any),
+    private static readonly Regex SkipExe = new("crash|redist|setup|unins|launcher|report|prereq|dotnet|cefprocess|subprocess|helper|benchmark_tool|directx|quicksfv|touchup|cleanup|activation|installer|minidump|stackwalk", Any),
         SkipDir = new(@"^(_?commonredist|redist|redistributables?|directx|dotnet|support|__installer|easyanticheat|battleye|licenses?|_storage_)$", Any),
         Guard = new(@"^(beservice.*|beclient.*|anticheatexpert.*|ace-.*\.sys|nprotect.*|vgc\.exe|faceit.*|ricochet.*)$", Any),
         NotNeeded = new(@"(\.(bat|sh|txt|md|reg|pdf|url)$)|^licenses?(/|$)|^!|^\.complete$", Any),
@@ -133,7 +133,7 @@ public sealed class OptiScaler(Func<IEnumerable<string>> libraries, string keep,
                 if (!f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
                 if (Games.IsOnline(f.Name)) refused ??= "This is an online game, and changed files can get you banned";
                 if (SkipExe.IsMatch(f.Name)) continue;
-                var score = f.Length + (Regex.IsMatch(f.Name, @"-(win64|wingdk)-shipping\.exe$", Any) ? 1_000_000_000_000 : 0);
+                var score = f.Length + ((Regex.IsMatch(f.Name, @"-(win64|wingdk)-shipping\.exe$", Any) || all.Any(d => d is DirectoryInfo && d.Name.Equals(f.Name[..^4] + "_Data", StringComparison.OrdinalIgnoreCase))) ? 1_000_000_000_000 : 0);
                 var at = Rel(game.Folder, dir.FullName);
                 folders[at] = Math.Max(score, folders.GetValueOrDefault(at));
             }

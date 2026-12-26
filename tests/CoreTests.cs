@@ -404,6 +404,15 @@ public class CoreTests
     }
 
     [Fact]
+    public void OptiScaler_finds_the_folder_of_the_game()
+    {
+        // Unity: a small program next to a folder with its name, and larger tools further down
+        using var g = new GameFolder("G_Data/Plugins/tool.exe", "G_Data/StreamingAssets/moon-minidump-stackwalk.exe");
+        g.Put("steamapps/common/G/bin/G_Data/Plugins/tool.exe", new('x', 5000));
+        Assert.Equal(["bin", "bin/G_Data/Plugins"], g.Tool.Look(g.Game).Folders);
+    }
+
+    [Fact]
     public void OptiScaler_leaves_the_files_of_a_game_update()
     {
         using var g = new GameFolder("libxess.dll", "nvngx_dlss.dll");

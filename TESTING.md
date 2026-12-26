@@ -131,6 +131,18 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Sleep and wake, and restart | Your lights come back within about 15 seconds |
 | Turn own lights off | The rings are as before |
 
+## Keyboard keys and shortcuts
+
+- **Controls > Buttons**, a button, **Keyboard or mouse**: the controller sends that key itself, and the game doesn't get the button any more. It goes back by itself after 15 seconds unless you keep it.
+- **Controls > What M1 and M2 do**: alone, together, or with another button. The game gets nothing while M1 or M2 is held. This app sends the key, so it doesn't work in a program that runs as administrator.
+
+| Try | Should happen |
+|---|---|
+| M2 alone as Insert, in a game with OptiScaler | Its menu opens, and closes with the next press |
+| M1 + X as Ctrl + C, in a text | It copies |
+| M1 + RB as Nothing | The keyboard doesn't open any more |
+| Right stick press as F10, under Buttons | The game gets F10, and no stick press |
+
 ## Intel graphics
 
 **Graphics** sets Intel's own driver. The driver keeps the settings, so Intel's app shows the same, and they stay without Atlas Control.

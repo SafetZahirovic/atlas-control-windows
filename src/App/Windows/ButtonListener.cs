@@ -10,18 +10,20 @@ internal sealed class ButtonListener
     private const uint WmInput = 0x00FF, WmHotkey = 0x0312, InputSink = 0x100;
     private const int HoldKey = 1, KeyboardKey = 2, FocusKey = 3;
     private readonly Native.WndProc _proc;
-    private readonly Shortcuts _shortcuts = new();
+    private readonly Shortcuts _shortcuts;
     private string _last = "";
     private volatile bool _canFocus;
     private nint _bring;
 
     public event Action<string>? OpenPanel;
-    public event Action<Shortcut>? Shortcut;
+    /// <summary>What the shortcut does: a Shortcut, or a keyboard key from PadKeys.</summary>
+    public event Action<int>? Shortcut;
     /// <summary>What is held together with M1 or M2, and the sticks meanwhile.</summary>
     public Pad Held { get; private set; }
     public PadState HeldSticks { get; private set; }
 
-    public ButtonListener() => _proc = OnMessage;
+    /// <param name="does">What each shortcut of M1 and M2 does. Asked every time.</param>
+    public ButtonListener(Func<string, int>? does = null) => (_proc, _shortcuts) = (OnMessage, new(does ?? BackCombos.Usual));
 
     public void Start(ManualResetEventSlim? ready = null) => new Thread(() => Run(ready)) { IsBackground = true, Name = "Buttons" }.Start();
 
@@ -108,7 +110,7 @@ internal sealed class ButtonListener
             Held = held;
             if (held == Pad.None) HeldSticks = default;
             var found = _shortcuts.Back(held);
-            if (found != Core.Shortcut.None) { Log.Add($"Shortcut: {found}"); Shortcut?.Invoke(found); }
+            if (found != 0) { Log.Add($"Shortcut: {BackCombos.NameOf(found)}"); Shortcut?.Invoke(found); }
         }
         else if (AtlasReports.IsLeftButton(r)) Log.Add($"Left button ({hex})");
         else if (hex != _last) Log.Add($"Unknown button report ({hex})");

@@ -29,6 +29,8 @@ public sealed class PowerSettings
     public FanChoice Fans { get; set; }
     /// <summary>If this app keeps M1 and M2 as shortcuts.</summary>
     public bool Shortcuts { get; set; }
+    /// <summary>What M1 and M2 do as shortcuts, where that isn't the usual.</summary>
+    public Dictionary<string, int> ShortcutKeys { get; set; } = [];
     /// <summary>What M1 and M2 did before.</summary>
     public BackKeyMode? StockKeys { get; set; }
     public LightSettings Lights { get; set; } = new();

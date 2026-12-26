@@ -92,6 +92,12 @@ internal sealed partial class WindowsMachine : IMachine
         return null;
     }
 
+    public void SetShortcutKeys(Dictionary<string, int> own)
+    {
+        PowerSettings.ShortcutKeys = BackCombos.Clean(own);
+        Settings.Save(PowerSettings);
+    }
+
     private int _lightTurns = 2, _lightTries, _padTurns = 2, _padTries;
     private readonly Lock _padLock = new();
     // What this app set last, which can be something that is only being tried

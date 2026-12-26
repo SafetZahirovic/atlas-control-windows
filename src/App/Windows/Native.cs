@@ -49,6 +49,7 @@ internal static class Native
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [DllImport("user32")] public static extern bool GetWindowRect(nint hwnd, out Rect r);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint n, Input[] list, int size);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string? device, int mode, ref DevMode m);
     [DllImport("user32")] public static extern uint GetDpiForSystem();

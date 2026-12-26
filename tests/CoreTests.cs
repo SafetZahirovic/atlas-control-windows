@@ -51,16 +51,58 @@ public class CoreTests
     public void Shortcut_fires_once_until_let_go()
     {
         var s = new Shortcuts();
-        Assert.Equal(Shortcut.None, s.Back(Pad.M1));
-        Assert.Equal(Shortcut.DesktopMode, s.Back(Pad.M1 | Pad.M2));
-        Assert.Equal(Shortcut.None, s.Back(Pad.M1 | Pad.M2));
-        Assert.Equal(Shortcut.None, s.Back(Pad.M1 | Pad.RB));
-        Assert.Equal(Shortcut.None, s.Back(Pad.None));
-        Assert.Equal(Shortcut.Keyboard, s.Back(Pad.M1 | Pad.RB));
+        Assert.Equal(0, s.Back(Pad.M1));
+        Assert.Equal((int)Shortcut.DesktopMode, s.Back(Pad.M1 | Pad.M2));
+        Assert.Equal(0, s.Back(Pad.M1 | Pad.M2));
+        Assert.Equal(0, s.Back(Pad.M1 | Pad.RB));
+        Assert.Equal(0, s.Back(Pad.None));
+        Assert.Equal((int)Shortcut.Keyboard, s.Back(Pad.M1 | Pad.RB));
         s.Back(Pad.None);
-        Assert.Equal(Shortcut.NextOverlay, s.Back(Pad.M1 | Pad.LB));
+        Assert.Equal((int)Shortcut.NextOverlay, s.Back(Pad.M1 | Pad.LB));
         s.Back(Pad.None);
-        Assert.Equal(Shortcut.None, s.Back(Pad.M2 | Pad.X));
+        Assert.Equal(0, s.Back(Pad.M2 | Pad.X));
+    }
+
+    [Fact]
+    public void M1_and_M2_do_what_the_user_chose()
+    {
+        var insert = PadKeys.Make(122, []);
+        var own = new Dictionary<string, int> { ["M2"] = insert, ["M1 + X"] = PadKeys.Make(107, [116]), ["M1 + RB"] = 0 };
+        var s = new Shortcuts(c => BackCombos.For(own, c));
+        // Alone only counts at the end, and only when nothing else was pressed with it.
+        Assert.Equal((0, 0, insert, 0), (s.Back(Pad.M2), s.Back(Pad.M2), s.Back(Pad.None), s.Back(Pad.None)));
+        Assert.Equal((0, 0, 0), (s.Back(Pad.M2), s.Back(Pad.M2 | Pad.A), s.Back(Pad.M2)));
+        Assert.Equal(0, s.Back(Pad.None));
+        Assert.Equal(0, s.Back(Pad.M1));
+        Assert.Equal("Ctrl + C", BackCombos.NameOf(s.Back(Pad.M1 | Pad.X)));
+        Assert.Equal((0, 0), (s.Back(Pad.M1), s.Back(Pad.None)));
+        Assert.Equal((0, 0), (s.Back(Pad.M1 | Pad.RB), s.Back(Pad.None)));
+        Assert.Equal((int)Shortcut.DesktopMode, s.Back(Pad.M1 | Pad.M2));
+        Assert.Equal(29, BackCombos.Names.Distinct().Count());
+        // Damaged, unknown and usual ones are left out of the file. The mouse is only for the controller itself.
+        Assert.Equal(["M2"], BackCombos.Clean(new() { ["M2"] = insert, ["M3"] = 1, ["M1 + A"] = 9999, ["M1 + B"] = 200, ["M1 + RB"] = 2, ["M1"] = -5 }).Keys);
+        Assert.Empty(BackCombos.Clean(null));
+    }
+
+    [Fact]
+    public void Buttons_can_be_keyboard_keys()
+    {
+        Assert.Equal(PadKeys.All.Length, PadKeys.All.Select(k => k.Code).Distinct().Count());
+        Assert.Equal(PadKeys.All.Length, PadKeys.All.Select(k => k.Name + k.Group).Distinct().Count());
+        // Some from PredatorSense's file, and what a keyboard sends
+        foreach (var (code, name, scan) in new[] { (122, "Insert", 0xE052), (51, "F1", 0x3B), (60, "F10", 0x44), (61, "F11", 0x57), (62, "F12", 0x58), (73, "0", 0x0B), (78, "Q", 0x10), (87, "P", 0x19), (92, "A", 0x1E), (100, "L", 0x26), (105, "Z", 0x2C), (111, "M", 0x32) })
+            Assert.Equal((name, scan), PadKeys.All.Where(k => k.Code == code).Select(k => (k.Name, (int)k.Scan)).Single());
+        var all = PadKeys.Make(122, [118, 104, 116]);
+        Assert.Equal("Ctrl + Alt + Shift + Insert", PadKeys.Name(all));
+        Assert.All(new[] { 0, -1, 9, 156, 255, 122 | 122 << 8, 122 | 116 << 8 | 116 << 16, 122 | 118 << 8 | 116 << 16 }, x => Assert.Null(PadKeys.Parts(x)));
+        var before = RealPlan();
+        var after = PadPlan.Edit(before, new Dictionary<PadField, int> { [PadField.M2] = 122, [PadField.X] = all });
+        Assert.Equal((122, all), (PadPlan.Get(after, PadField.M2), PadPlan.Get(after, PadField.X)));
+        Assert.Equal("017A00000000", Convert.ToHexString(after, 355, 1) + Convert.ToHexString(after, 358, 5));
+        Assert.Equal("7476687A00", Convert.ToHexString(after, 58 + 10 * 8 + 3, 5));
+        Assert.Equal(2, PadPlan.Changes(before, after).Count());
+        Assert.Equal(before, PadPlan.Back(after, before, [PadField.M2, PadField.X]));
+        Assert.Equal(9, PadPlan.Get(PadPlan.Edit(after, new Dictionary<PadField, int> { [PadField.X] = 9 }), PadField.X));
     }
 
     [Fact]
@@ -644,7 +686,7 @@ public class CoreTests
             Assert.False(PadPlan.Allowed(f, v), $"{f} {v}");
             Assert.Empty(PadPlan.Clean(new() { [f] = v }));
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => PadPlan.Edit(RealPlan(), new Dictionary<PadField, int> { [PadField.B] = 200 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PadPlan.Edit(RealPlan(), new Dictionary<PadField, int> { [PadField.B] = 199 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => PadPlan.Ask(560, 55));
         Assert.Empty(PadPlan.Clean(null));
         var json = System.Text.Json.JsonSerializer.Serialize(new PowerSettings { Pad = new() { [PadField.A] = 10 } });

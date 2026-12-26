@@ -78,8 +78,83 @@ internal sealed class PadPages(IMachine machine, Action<Action, Control> setPage
             grid.Children.Add(b);
         }
         var parts = new List<Control> { head($"{PadPlan.Name(f)} works as", "The other button keeps its own job"), grid };
+        var key = PadKeys.Name(read is not null && !Now.ContainsKey(f) ? read[f] : Now.GetValueOrDefault(f));
+        parts.Add(Ui.CardOf(Ui.GoRow("Keyboard or mouse", key is null ? "Insert, F1, Ctrl + C and others" : $"Now {key}", () => PickKey(PadPlan.Name(f), Now.GetValueOrDefault(f), true, () => Pick(f, read), k => Try(new(Now) { [f] = k })))));
         if (Now.ContainsKey(f)) parts.Add(Ui.CardOf(Ui.Row("As before this app", null, Ui.Button("Put back", () => Try(Without(x => x == f))))));
         setPage(Buttons, _page = Ui.Stack(parts));
+    }
+
+    /// <summary>The keys of a keyboard, with Ctrl, Alt, Shift and Windows to hold.</summary>
+    private void PickKey(string name, int now, bool mouse, Action back, Action<int> chosen)
+    {
+        var parts = PadKeys.Parts(now);
+        var held = new HashSet<int>(parts?[..^1].Select(p => p.Code) ?? []);
+        UniformGrid Grid(int columns, IEnumerable<Button> buttons)
+        {
+            var g = new UniformGrid { Columns = columns, ColumnSpacing = 6, RowSpacing = 6 };
+            foreach (var b in buttons) { (b.HorizontalAlignment, b.Padding, b.FontSize) = (HorizontalAlignment.Stretch, new(2, 0), 13.5); g.Children.Add(b); }
+            return g;
+        }
+        var all = new List<Control> { head($"{name} as a key", "Hold keys first if you want them, then choose the key"), Ui.Head("Hold with it"), Grid(4, PadKeys.Held.Select(h =>
+        {
+            Button b = null!;
+            b = Ui.Button(h.Name, () => { if (!held.Remove(h.Code) && held.Count < 3) held.Add(h.Code); b.Classes.Set("accent", held.Contains(h.Code)); });
+            AutomationProperties.SetName(b, $"Hold {h.Name}");
+            b.Classes.Set("accent", held.Contains(h.Code));
+            return b;
+        })) };
+        foreach (var group in PadKeys.All.Where(k => mouse || k.Group != PadKeys.Mouse).GroupBy(k => k.Group))
+            all.AddRange([Ui.Head(group.Key), Grid(group.Key is "Letters" or "Numbers" or "F keys" ? 6 : 4, group.Select(k =>
+            {
+                var b = Ui.Button(k.Name, () => chosen(PadKeys.Make(k.Code, held)));
+                AutomationProperties.SetName(b, $"Key {k.Name}");
+                b.Classes.Set("accent", parts?[^1].Code == k.Code);
+                return b;
+            }))]);
+        all.Add(Ui.Note("Letters are places on an English keyboard. On another layout the letter can be a different one."));
+        setPage(back, _page = Ui.Stack(all));
+    }
+
+    // ---- M1 and M2 as shortcuts ----------------------------------------
+
+    private int Does(string combo) => BackCombos.For(machine.PowerSettings.ShortcutKeys, combo);
+
+    public async void Shortcuts()
+    {
+        var mode = await Task.Run(machine.BackKeys);
+        var parts = new List<Control> { head("What M1 and M2 do", "The game doesn't get the buttons you press with them") };
+        if (_wrong is not null) parts.Add(Warn($"Not changed: {_wrong}"));
+        _wrong = null;
+        if (mode != BackKeyMode.Shortcuts)
+            parts.Add(Ui.CardOf(Ui.Row("M1 and M2 are buttons now", "These only work as shortcuts", Ui.Button("Turn on", async () => { _wrong = await Task.Run(() => machine.SetShortcuts(true)); Shortcuts(); }, true))));
+        Control Row(string combo)
+        {
+            var b = Ui.Button(BackCombos.NameOf(Does(combo)), () => PickAction(combo));
+            AutomationProperties.SetName(b, $"{combo} does");
+            return Ui.Row(combo is "M1" or "M2" ? $"{combo} alone" : combo, null, b);
+        }
+        parts.Add(Ui.CardOf(BackCombos.Names.Take(3).Select(Row)));
+        foreach (var m in new[] { "M1", "M2" }) parts.AddRange([Ui.Head($"{m} with another button"), Ui.CardOf(BackCombos.Names.Skip(3).Where(n => n.StartsWith(m)).Select(Row))]);
+        if (machine.PowerSettings.ShortcutKeys.Count > 0) parts.Add(Ui.CardOf(Ui.Row("All as they were", null, Ui.Button("Put back", () => { machine.SetShortcutKeys([]); Shortcuts(); }))));
+        if (machine.Acer is AcerState.On or AcerState.PartlyOff) parts.Add(Ui.Note("PredatorSense is on, and uses M1 and M2 with the D-pad, A, B, X and Y too. Then both things happen."));
+        parts.Add(Ui.Note("M1 or M2 alone counts when you let go. Keys go to the game or program in front, not into this panel."));
+        setPage(home, _page = Ui.Stack(parts));
+    }
+
+    private void PickAction(string combo)
+    {
+        var now = Does(combo);
+        void Set(int does) { machine.SetShortcutKeys(new(machine.PowerSettings.ShortcutKeys) { [combo] = does }); Shortcuts(); }
+        var grid = new UniformGrid { Columns = 2, ColumnSpacing = 6, RowSpacing = 6 };
+        foreach (var a in BackCombos.Actions)
+        {
+            var b = Ui.Button(a.Name, () => Set((int)a.Does));
+            (b.HorizontalAlignment, b.Padding, b.FontSize) = (HorizontalAlignment.Stretch, new(2, 0), 13.5);
+            b.Classes.Set("accent", (int)a.Does == now);
+            grid.Children.Add(b);
+        }
+        setPage(Shortcuts, _page = Ui.Stack([head(combo is "M1" or "M2" ? $"{combo} alone" : combo, "Choose what it does"), grid,
+            Ui.CardOf(Ui.GoRow("Keyboard key", PadKeys.Name(now) is { } key ? $"Now {key}" : "Insert, F1, Ctrl + C and others", () => PickKey(combo, now, false, () => PickAction(combo), Set)))]));
     }
 
     private Dictionary<PadField, int> Without(Func<PadField, bool> which) => Now.Where(v => !which(v.Key)).ToDictionary();

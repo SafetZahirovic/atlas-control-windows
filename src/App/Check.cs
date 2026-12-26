@@ -69,6 +69,7 @@ internal static class Check
                 }
                 await TryPause(c, Must);
                 await TryOverlay(c, Must);
+                await TryKeys(Must);
                 Toast.Show("Desktop mode is on", "Check");
                 await Task.Delay(700);
                 Log.Add(machine.ToggleKeyboard());
@@ -82,6 +83,22 @@ internal static class Check
         Dispatcher.UIThread.MainLoop(done.Token);
         File.WriteAllText(file, Log.Report(machine) + "\n\n" + (bad.Count == 0 ? "ALL OK" : "FAILED: " + string.Join("; ", bad)));
         return bad.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>Keys that a shortcut of M1 and M2 can send.</summary>
+    private static async Task TryKeys(Action<bool, string> must)
+    {
+        static bool Down(int key) => Native.GetAsyncKeyState(key) < 0;
+        // Ctrl + Insert, and F9, which does nothing on the desktop
+        foreach (var (choice, keys) in new (int, int[])[] { (Core.PadKeys.Make(122, [116]), [0x11, 0x2D]), (Core.PadKeys.Make(57, []), [0x78]) })
+        {
+            var tap = Sender.Tap(choice);
+            await Task.Delay(30);
+            var during = keys.All(Down);
+            await tap;
+            await Task.Delay(50);
+            must(during && !keys.Any(Down), $"{Core.PadKeys.Name(choice)} is pressed and let go");
+        }
     }
 
     private static async Task TryOverlay(Controller c, Action<bool, string> must)

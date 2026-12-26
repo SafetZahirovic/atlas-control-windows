@@ -573,10 +573,11 @@ public sealed class PanelView : UserControl
             Ui.CardOf(
                 Ui.Row("Controller as mouse", "Starts when you close this panel. M1 + M2 also turns it on or off", Ui.Switch(DesktopModeOn, on => DesktopModeAsked?.Invoke(on))),
                 Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke())),
-                Ui.Row("M1 and M2 as shortcuts", "M1 + M2, M1 + RB and M1 + LB. Games can't use them then", keys)), keyNote,
+                Ui.Row("M1 and M2 as shortcuts", "Games can't use them then", keys),
+                Ui.GoRow("What M1 and M2 do", "Desktop mode, keyboard keys and more", () => PadPage().Shortcuts())), keyNote,
             Ui.Head("Controller"),
             Ui.CardOf(
-                Ui.GoRow("Buttons", "What each button works as, also M1 and M2", () => PadPage().Buttons()),
+                Ui.GoRow("Buttons", "Works as another button or a keyboard key", () => PadPage().Buttons()),
                 Ui.GoRow("Vibration", "The strength of both motors", () => PadPage().Vibration()),
                 Ui.GoRow("Sticks and triggers", "Dead zones, and how far to push", () => PadPage().Sticks())),
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),

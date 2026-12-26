@@ -38,6 +38,19 @@ internal static class Sender
 
     public static void Press(ushort key) => Send([Key(key, true), Key(key, false)]);
 
+    /// <summary>Presses a key from PadKeys like a keyboard does. Games look at the keys now and then, so it is held for a moment.</summary>
+    public static async Task Tap(int choice)
+    {
+        if (!PadKeys.IsKeyboard(choice)) return;
+        var keys = PadKeys.Parts(choice)!;
+        Send([.. keys.Select(k => Scan(k.Scan, true))]);
+        try { await Task.Delay(80).ConfigureAwait(false); }
+        finally { Send([.. keys.Reverse().Select(k => Scan(k.Scan, false))]); }
+    }
+
+    // 8: by its place on the keyboard, 1: extended, 2: up
+    private static Native.Input Scan(ushort scan, bool down) => new() { Type = 1, U = new() { Key = new() { Scan = (ushort)(scan & 0xFF), Flags = 8u | (down ? 0u : 2u) | (scan >> 8 == 0xE0 ? 1u : 0u) } } };
+
     private static void Send(List<Native.Input> list)
     {
         if (list.Count == 0) return;

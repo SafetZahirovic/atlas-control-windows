@@ -12,7 +12,7 @@ namespace AtlasControl;
 /// <summary>Opens and closes the panel, and connects the buttons to it.</summary>
 public sealed class Controller(IMachine machine, Action exit)
 {
-    private readonly ButtonListener _buttons = new();
+    private readonly ButtonListener _buttons = new(c => BackCombos.For(machine.PowerSettings.ShortcutKeys, c));
     private Overlay _overlay = null!;
     private PadReader? _pads;
     private PanelView? _view;
@@ -67,11 +67,15 @@ public sealed class Controller(IMachine machine, Action exit)
         _pads.Start();
     }
 
-    private void OnShortcut(Shortcut s)
+    private void OnShortcut(int does)
     {
+        // Not into the panel: a key is meant for the game.
+        if (PadKeys.IsKeyboard(does)) { if (!_open) _ = Sender.Tap(does); return; }
+        var s = (Shortcut)does;
         if (s == Shortcut.DesktopMode) Desktop(!_view!.DesktopModeOn, true);
         else if (s == Shortcut.Keyboard) Keyboard();
         else if (s == Shortcut.NextOverlay) NextOverlay();
+        else if (s == Shortcut.Panel) Toggle("M1 or M2");
     }
 
     private void NextOverlay()

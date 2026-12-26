@@ -126,7 +126,7 @@ public class PanelTests
         view.Show("Controls");
         await Settle();
         await Settle(200);
-        for (var i = 0; i < 8; i++) { view.Press(Pad.Down); await Settle(30); }
+        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(30); }
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -342,6 +342,54 @@ public class PanelTests
     }
 
     [Fact]
+    public Task Keyboard_keys_and_shortcuts_can_be_chosen()
+    {
+        PadPages.Second = TimeSpan.FromMilliseconds(250);
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name || b.Content is Visual v && AllText(v).StartsWith(name)));
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            view.Show("Controls");
+            await Settle(100);
+            await Press("What M1 and M2 do");
+            Picture(window, "Keys-list");
+            await Press("Turn on");
+            Assert.Equal(["Shortcuts True"], machine.Asked);
+            Assert.DoesNotContain("are buttons now", AllText(view));
+            await Press("M2 does");
+            await Press("Keyboard key");
+            Picture(window, "Keys-pick");
+            await Press("Key Insert");
+            Assert.Equal("Keys M2=122", machine.Asked[^1]);
+            Assert.Equal("Insert", Named("M2 does").Content);
+            await Press("M1 + X does");
+            await Press("Keyboard key");
+            await Press("Hold Ctrl");
+            await Press("Key C");
+            Assert.Equal("Ctrl + C", Named("M1 + X does").Content);
+            await Press("M1 + RB does");
+            Picture(window, "Keys-action");
+            await Press("Nothing");
+            Assert.Equal(0, machine.PowerSettings.ShortcutKeys["M1 + RB"]);
+            Assert.DoesNotContain("Left click", AllText(view));
+            view.Press(Pad.B);
+            await Settle(100);
+            // The controller sends these itself.
+            await Press("Buttons");
+            await Press("Right stick press works as");
+            await Press("Keyboard or mouse");
+            Assert.Contains("Left click", AllText(view));
+            await Press("Key F10");
+            Assert.Equal("Try RightStickPress=60", machine.Asked[^1]);
+            Assert.Equal("F10", Named("Right stick press works as").Content);
+            view.Press(Pad.A);
+            await Settle(300);
+            Assert.Equal("Keep RightStickPress=60", machine.Asked[^1]);
+        }, machine);
+    }
+
+    [Fact]
     public Task Overlay_can_be_chosen()
     {
         var machine = new CountingMachine();
@@ -521,6 +569,7 @@ public class PanelTests
         public void SetFans(FanChoice choice, int[] own) { Asked.Add($"{choice} {string.Join("/", own)}"); _m.SetFans(choice, own); }
         public BackKeyMode? BackKeys() => _m.BackKeys();
         public string? SetShortcuts(bool on) { Asked.Add($"Shortcuts {on}"); return _m.SetShortcuts(on); }
+        public void SetShortcutKeys(Dictionary<string, int> own) { Asked.Add($"Keys {string.Join(" ", own.Select(x => $"{x.Key}={x.Value}"))}"); _m.SetShortcutKeys(own); }
         public AcerState Acer { get; set; } = AcerState.On;
         public string? SetAcer(bool on) => null;
         public bool StartsWithWindows { get; set; }
@@ -636,7 +685,7 @@ public class PanelTests
     {
         var b = new ButtonListener();
         var opened = new List<string>();
-        var found = new List<Shortcut>();
+        var found = new List<int>();
         b.OpenPanel += opened.Add;
         b.Shortcut += found.Add;
         b.OnReport(Convert.FromHexString("3781FF"));
@@ -646,7 +695,7 @@ public class PanelTests
         Assert.Equal(Pad.M1 | Pad.M2, b.Held);
         b.OnReport(Convert.FromHexString("9A0000000000000000000000000000"));
         Assert.Single(opened);
-        Assert.Equal([Shortcut.DesktopMode], found);
+        Assert.Equal([(int)Shortcut.DesktopMode], found);
         Assert.Equal(Pad.None, b.Held);
     }
 }

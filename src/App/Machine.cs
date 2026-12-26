@@ -41,6 +41,8 @@ public interface IMachine
     /// <summary>What M1 and M2 do. Null when the controller doesn't say. Not for the window's own thread.</summary>
     BackKeyMode? BackKeys();
     string? SetShortcuts(bool on);
+    /// <summary>What M1 and M2 do as shortcuts, where that isn't the usual.</summary>
+    void SetShortcutKeys(Dictionary<string, int> own);
     /// <summary>Sets the lights, or puts the rings back when own lights are off.</summary>
     string? SetLights(LightSettings lights);
     /// <summary>What the controller has now. Null when it doesn't answer. Not for the window's own thread.</summary>
@@ -118,6 +120,7 @@ public sealed class ExampleMachine : IMachine
     }
     private BackKeyMode _keys;
     public BackKeyMode? BackKeys() => _keys;
+    public void SetShortcutKeys(Dictionary<string, int> own) => PowerSettings.ShortcutKeys = BackCombos.Clean(own);
     public string? SetShortcuts(bool on) { _keys = on ? BackKeyMode.Shortcuts : BackKeyMode.Buttons; return null; }
     public string? SetLights(LightSettings lights) { PowerSettings.Lights = lights; return null; }
     private static readonly Dictionary<PadField, int> Factory = Enum.GetValues<PadField>().ToDictionary(f => f, f => f switch

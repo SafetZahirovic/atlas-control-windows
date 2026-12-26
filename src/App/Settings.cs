@@ -18,10 +18,11 @@ internal static class Settings
             s.GraphicsLikeAll ??= [];
             s.Lights = LightSettings.Clean(s.Lights);
             s.Pad = PadPlan.Clean(s.Pad);
+            s.ShortcutKeys = BackCombos.Clean(s.ShortcutKeys);
             s.Overlay = OverlaySettings.Clean(s.Overlay);
             if (!Enum.IsDefined(s.Fans)) s.Fans = FanChoice.Automatic;
             // A damaged file must never set something odd.
-            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, StockKeys = s.StockKeys, PauseGames = s.PauseGames, LeftOut = s.LeftOut, GraphicsLikeAll = s.GraphicsLikeAll, Lights = s.Lights, Pad = s.Pad, Overlay = s.Overlay };
+            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, ShortcutKeys = s.ShortcutKeys, StockKeys = s.StockKeys, PauseGames = s.PauseGames, LeftOut = s.LeftOut, GraphicsLikeAll = s.GraphicsLikeAll, Lights = s.Lights, Pad = s.Pad, Overlay = s.Overlay };
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }

@@ -32,7 +32,7 @@ public static class PadPlan
 
     public static string Name(PadField f) => f switch { PadField.M1 => "M1", PadField.M2 => "M2", <= PadField.Y => NameOf((int)f + 1), _ => f.ToString() };
 
-    public static string NameOf(int code) => code switch { 17 => "M1", 18 => "M2", _ => Targets.FirstOrDefault(t => t.Code == code).Name ?? $"Something else ({code})" };
+    public static string NameOf(int code) => code switch { 17 => "M1", 18 => "M2", _ => Targets.FirstOrDefault(t => t.Code == code).Name ?? PadKeys.Name(code) ?? $"Something else ({code})" };
 
     private static int Place(PadField f) => f switch
     {
@@ -57,7 +57,7 @@ public static class PadPlan
         _ => throw new ArgumentOutOfRangeException(nameof(f))
     };
 
-    public static bool Allowed(PadField f, int value) => Enum.IsDefined(f) && (IsButton(f) ? Targets.Any(t => t.Code == value) : value >= Range(f).Least && value <= Range(f).Most);
+    public static bool Allowed(PadField f, int value) => Enum.IsDefined(f) && (IsButton(f) ? Targets.Any(t => t.Code == value) || PadKeys.Parts(value) is not null : value >= Range(f).Least && value <= Range(f).Most);
 
     /// <summary>False when this isn't the known layout. Then nothing is written.</summary>
     public static bool IsKnown(ReadOnlySpan<byte> p)
@@ -70,7 +70,15 @@ public static class PadPlan
         return true;
     }
 
-    public static int Get(ReadOnlySpan<byte> p, PadField f) => p[Place(f)];
+    public static int Get(ReadOnlySpan<byte> p, PadField f)
+    {
+        var at = Place(f);
+        if (!IsButton(f) || p[at + 1] == 0) return p[at];
+        // More than one: held keys and a key, the way this app writes them
+        var codes = p.Slice(at, 5).ToArray().Where(c => c != 0).Select(c => (int)c).ToArray();
+        var all = codes.Length <= 4 ? PadKeys.Make(codes[^1], codes[..^1]) : 0;
+        return PadKeys.Parts(all) is not null ? all : p[at];
+    }
 
     /// <summary>A copy with these values.</summary>
     public static byte[] Edit(byte[] plan, IEnumerable<KeyValuePair<PadField, int>> values)
@@ -84,9 +92,10 @@ public static class PadPlan
             p[at] = (byte)v;
             if (IsButton(f))
             {
-                // Works as another button, without rapid fire, and as one button only
+                // Works as another button or key, without rapid fire
                 p[at - 2] = (byte)(p[at - 2] & ~1 | 4);
                 p.AsSpan(at + 1, 4).Clear();
+                if (PadKeys.Parts(v) is { } keys) for (var i = 0; i < keys.Length; i++) p[at + i] = (byte)keys[i].Code;
             }
             else if (f is PadField.LeftStickDead or PadField.RightStickDead or PadField.LeftStickFull or PadField.RightStickFull) p[at - 1] = 1;
             else if (f is PadField.LeftTriggerStart or PadField.RightTriggerStart) p[at - 2] |= 2;

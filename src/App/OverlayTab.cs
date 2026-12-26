@@ -45,6 +45,8 @@ internal static class OverlayTab
         parts.AddRange([
             Ui.Head("Place"), places,
             Ui.CardOf(Slider("Size", 70, 150, 10, s.Size, v => s.Size = v), Slider("Background", 0, 100, 10, s.Background, v => s.Background = v)),
+            Ui.Head("The line moves this often in a second"), Pick(["30", "60", "120"], s.Smooth switch { 30 => 0, 120 => 2, _ => 1 }, "Line", i => { s.Smooth = 30 << i; Save(); }),
+            Ui.Note("Smoother costs a little: in one test the whole overlay took 3, 4 or 9 % of the frames."),
             Ui.CardOf(Ui.Row("Only in games", "Hidden on the desktop", Ui.Switch(s.OnlyInGames, v => { s.OnlyInGames = v; Save(); }))),
             Ui.Note("M1 + LB goes to the next level without opening the panel, when M1 and M2 are shortcuts. With frame generation, FPS counts the generated frames too. Over a game in exclusive fullscreen it can't be seen: choose borderless in the game.")
         ]);

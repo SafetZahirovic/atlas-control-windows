@@ -21,10 +21,11 @@ internal sealed class OverlayPicture
     public float Scale { get; private init; }
 
     /// <summary>Only on the window's own thread. The pixels are used again after three more pictures.</summary>
-    public static OverlayPicture Of(OverlayView view, double scaling)
+    public static OverlayPicture Of(OverlayView view, double scaling, int most = int.MaxValue)
     {
         view.Measure(Size.Infinity);
         view.Arrange(new(view.DesiredSize));
+        scaling = Math.Min(scaling, (most - 1) / view.DesiredSize.Width);
         var (w, h) = ((int)Math.Ceiling(view.DesiredSize.Width * scaling), (int)Math.Ceiling(view.DesiredSize.Height * scaling));
         using var drawn = new RenderTargetBitmap(new PixelSize(w, h), new Vector(96 * scaling, 96 * scaling));
         drawn.Render(view);

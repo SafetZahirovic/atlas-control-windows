@@ -696,7 +696,8 @@ public class CoreTests
         Assert.DoesNotContain(OverlayText.Line(new(), 2), r => r.Name == "BAT");
         Assert.Equal(["82 %", "", "14 W", "2,050 MHz"], OverlayText.Box(new() { GpuPercent = 82, GpuWatts = 14, GpuMHz = 2050 }, 3)[0].Cells);
         Assert.Equal(["76 %", "+24 W"], OverlayText.Line(new() { BatteryPercent = 76, BatteryWatts = 24, Charging = true }, 2).Single(r => r.Name == "BAT").Cells);
-        var s = OverlaySettings.Clean(new() { Level = 9, Last = 0, Size = 5000, Background = -1, Place = (OverlayPlace)8 });
+        var s = OverlaySettings.Clean(new() { Level = 9, Last = 0, Size = 5000, Background = -1, Place = (OverlayPlace)8, Smooth = 1000 });
+        Assert.Equal(60, s.Smooth);
         Assert.Equal((4, 1, 150, 0, OverlayPlace.TopLeft), (s.Level, s.Last, s.Size, s.Background, s.Place));
     }
 }

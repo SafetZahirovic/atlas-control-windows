@@ -138,9 +138,19 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 - **Off means off.** Then nothing runs. With **Only in games**, nothing is read on the desktop either.
 - FPS comes from Windows itself, which tells when a program shows a frame. Windows allows that for administrators and for the group Performance Log Users. Intel's software often puts you in that group. If not, the tab has a switch, **Count frames**, that asks for administrator rights. It works after you sign out and in, and the same switch takes you out of the group again.
 - Load, watts and clock of the graphics come from Intel's driver. It doesn't tell the graphics' heat on the Atlas 8, so **Chip** shows the heat and watts of CPU and graphics together.
-- The line shows each frame's time in the last three seconds. It scrolls smoothly, 0.15 seconds late. FPS changes four times a second, and the rest twice.
+- The line shows each frame's time in the last three seconds. It scrolls smoothly, 0.15 seconds late, and 30, 60 or 120 times a second. FPS changes four times a second, and the rest twice.
 - **low** is the average of the slowest 1 % of frames in the last ten seconds.
 - With frame generation, FPS counts the generated frames too.
+
+Measured on 26 December 2026 in one spot of a demo at 12 W, with level 4. Two rounds of 7 seconds each, in opposite order:
+
+| The line moves | FPS of the game | Less |
+|---|---|---|
+| Overlay off | 79.7 | |
+| Only with the numbers | 79.0 | 1 % |
+| 30 times a second | 77.5 | 3 % |
+| 60 times a second (usual) | 76.6 | 4 % |
+| 120 times a second | 72.8 | 9 % |
 
 | Try | Should happen |
 |---|---|

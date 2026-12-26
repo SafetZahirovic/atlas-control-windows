@@ -7,11 +7,8 @@ namespace AtlasControl;
 /// <summary>The window with the overlay. While it is off, nothing runs.</summary>
 internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
 {
-    /// <summary>How often the line moves in a second.</summary>
-    public const int Usual = 120;
     private OverlayWindow? _window;
     private OverlayView? _view;
-    private int _rate = Usual;
     private long _asked;
     private bool _running, _preview, _panelOpen;
     private OverlayValues _values = new();
@@ -22,7 +19,6 @@ internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
     /// <summary>Then the overlay stays below the panel, except for a preview.</summary>
     public bool PanelOpen { get => _panelOpen; set { _panelOpen = value; _onTop = 0; Show(); } }
     public bool IsVisible => _window is { IsShown: true };
-    public int Rate { set { _rate = value; if (_window is not null) _window.Rate = value; } }
     public List<long>? Drawn { get => _window?.Drawn; set { if (_window is not null) _window.Drawn = value; } }
     public OverlayView? View => _view;
 
@@ -70,13 +66,15 @@ internal sealed class Overlay(IMachine machine, Func<Screens?> screens)
     {
         var s = Now;
         if (s.Level == 0 || !(_values.InGame || !s.OnlyInGames || _preview) || !OperatingSystem.IsWindows() || screens()?.Primary is not { } screen) { _window?.Hide(); return; }
-        _window ??= new() { Rate = _rate };
+        _window ??= new();
+        _window.Rate = s.Smooth;
         (_view ??= new()).Update(_values, s);
-        var picture = OverlayPicture.Of(_view, screen.Scaling);
         var edge = (int)((s.Level == 2 ? 4 : 12) * screen.Scaling);
         var b = screen.Bounds;
         // Beside the panel, not on it
         if (_preview) b = b.WithWidth(b.Width - (int)(PanelView.PanelWidth * screen.Scaling));
+        // On a screen with large letters, the line can be wider than the screen.
+        var picture = OverlayPicture.Of(_view, screen.Scaling, b.Width - 2 * edge);
         var top = Environment.TickCount64 - _onTop >= 2000;
         if (!_window.IsShown) top = true;
         if (Environment.TickCount64 - _asked > 2000) { _asked = Environment.TickCount64; _window.ScreenHz = machine.Screen()?.Hz ?? 60; }

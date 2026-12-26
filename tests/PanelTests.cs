@@ -361,6 +361,8 @@ public class PanelTests
             await Settle(100);
             Assert.Equal(["Overlay 3 TopLeft 100 60 True", "Overlay 3 TopRight 100 60 True", "Overlay 3 TopRight 110 60 True"], machine.Asked);
             Assert.Equal(3, changed);
+            await Press("Line 120");
+            Assert.Equal(120, machine.PowerSettings.Overlay.Smooth);
             Assert.DoesNotContain("Count frames", AllText(view));
             machine.FrameRight = FrameRight.No;
             bool? asked = null;
@@ -431,6 +433,8 @@ public class PanelTests
             Assert.All(Enumerable.Range(0, first.Length / 4).Where(i => !first.AsSpan(i * 4, 4).SequenceEqual(p.Pixels.AsSpan(i * 4, 4))), i => Assert.True(p.Line.Contains(i % p.Width, i / p.Width)));
             Assert.Equal(p.Pixels, gone);
         }
+        view.Update(ExampleMachine.Overlay, new() { Level = 2, Size = 150 });
+        Assert.InRange(OverlayPicture.Of(view, 2, 1904).Width, 1890, 1904);
         Assert.True(OverlayPicture.Moves([0, 1, 2], second));
         Assert.False(OverlayPicture.Moves([0, 1, 2], 5 * second));
         view.Update(ExampleMachine.Overlay, new() { Level = 1 });

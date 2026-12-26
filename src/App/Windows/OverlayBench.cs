@@ -31,8 +31,7 @@ internal static class OverlayBench
             using var me = Process.GetCurrentProcess();
             foreach (var rate in Rates)
             {
-                machine.PowerSettings.Overlay = new() { Level = rate < 0 ? 0 : 4, Size = own.Size, Background = own.Background, Place = own.Place };
-                overlay.Rate = Math.Max(0, rate);
+                machine.PowerSettings.Overlay = new() { Level = rate < 0 ? 0 : 4, Size = own.Size, Background = own.Background, Place = own.Place, Smooth = Math.Max(0, rate) };
                 overlay.Apply();
                 await Task.Delay(Settle);
                 overlay.Drawn = [];
@@ -63,7 +62,6 @@ internal static class OverlayBench
         finally
         {
             machine.PowerSettings.Overlay = own;
-            overlay.Rate = Overlay.Usual;
             overlay.Drawn = null;
             overlay.Apply();
             File.WriteAllText(file + ".new", text.ToString());

@@ -124,7 +124,7 @@ internal sealed class GraphicsTab
             parts.AddRange(Intel(v));
             if (_machine.Driver.Now is { } driver)
             {
-                var go = Ui.GoRow("Graphics driver", $"{driver}. Look for a newer one", _driver);
+                var go = Ui.GoRow("Graphics driver", $"{driver}. Get a newer one", _driver);
                 AutomationProperties.SetName(go, "Graphics driver");
                 parts.Add(Ui.CardOf(go));
             }

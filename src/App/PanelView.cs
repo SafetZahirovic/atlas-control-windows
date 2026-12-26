@@ -623,7 +623,7 @@ public sealed class PanelView : UserControl
         {
             CloseAsked?.Invoke();
             try { _machine.OpenDriverPage(); } catch (Exception e) { Log.Add($"Could not open Intel's page: {e.Message}"); }
-        }, PageHead("Graphics driver", "From Intel's page"));
+        }, PageHead("Graphics driver", "From Intel's own page"));
         SetPage(() => Show("Graphics"), page.Page);
         _refresh = page.Refresh;
     }

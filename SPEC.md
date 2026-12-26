@@ -125,7 +125,7 @@ The wish: everything from Intel Graphics Software, inside the panel. **Most of i
 | Downloading ready-made shaders | Yes | V: exists, ?: here | 3 |
 | Graphics clock, voltage and power | Yes, but it can fight with our own power modes and make games crash | V: exists | – |
 | Memory for graphics (Shared GPU Memory Override) | **Not found in the library.** Intel's app [has it](https://www.intel.com/content/www/us/en/support/articles/000101789/graphics.html), and it needs a restart. We open Intel's app | V | Link |
-| Graphics driver | Shows the newest one from Intel's page, downloads it and opens Intel's installer. Never by itself. Other drivers stay with Windows, and BIOS updates with Acer | Built, not installed with it yet | 2 |
+| Graphics driver | Opens Intel's page, finds the downloaded installer, checks that Intel signed it, and starts it. Never by itself. Intel's page refuses other programs than browsers, so the panel can't show the newest version. Other drivers stay with Windows, and BIOS updates with Acer | Built, not installed with it yet | 2 |
 | Recording, new functions | Stay in Intel's app or Windows | I | Link |
 
 So "full" means: everything you change while gaming is in the panel, and a button opens Intel's app for the rest.

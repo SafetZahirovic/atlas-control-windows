@@ -13,15 +13,13 @@ public class CoreTests
     }
 
     [Fact]
-    public void Driver_comes_only_from_Intels_server()
+    public void Driver_is_found_in_downloads_and_must_be_Intels()
     {
-        const string page = """<p>Version 32.0.101.9261 WHQL</p><a href="https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe" download>x</a> 32.0.101.9175""";
-        var offer = Drivers.Read(page)!;
-        Assert.Equal("32.0.101.9261", offer.Version);
-        Assert.Equal("https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe", offer.From.AbsoluteUri);
-        Assert.Null(Drivers.Read(page.Replace("downloadmirror.intel.com", "downloadmirror.intel.com.example.org")));
-        Assert.Null(Drivers.Read(page.Replace("https:", "http:")));
-        Assert.Null(Drivers.Read(page.Replace("32.0.101.9261", "")));
+        const string d = @"C:\Users\a\Downloads\";
+        string[] files = [d + "gfx_win_101.8826.exe", d + "gfx_win_101.9261.exe", d + "gfx_win_101.9175 (1).exe", d + "gfx_win_101.9999.exe.crdownload", d + "my_gfx_win_101.9998.exe", d + "gfx_win_x.exe"];
+        Assert.Equal(new("32.0.101.9261", files[1]), Drivers.Newest(files, "32.0.101.8826"));
+        Assert.Equal("32.0.101.9175", Drivers.Newest([files[2]], "32.0.101.8826")!.Version);
+        Assert.Null(Drivers.Newest(files, "32.0.101.9261") ?? Drivers.Newest(files, null));
         Assert.True(Drivers.Newer("32.0.101.9261", "32.0.101.8826"));
         Assert.True(Drivers.Newer("32.0.101.10001", "32.0.101.9261"));
         Assert.False(Drivers.Newer("32.0.101.8826", "32.0.101.8826") || Drivers.Newer("32.0.101.9261", null));

@@ -44,7 +44,6 @@ public sealed class Controller(IMachine machine, Action exit)
         _view.FrameRightAsked += FrameRights;
         _view.LimiterAsked += Limiter;
         _view.DriverAsked += Driver;
-        machine.DriverReady += () => Dispatcher.UIThread.Post(() => Toast.Show("The Intel driver is downloaded", "Install it under Graphics"));
         _view.TabShown += Preview;
         _view.DesktopModeAsked += on => Desktop(on, false);
         // Made once and then kept, so it opens at once.

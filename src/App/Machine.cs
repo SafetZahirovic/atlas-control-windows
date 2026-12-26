@@ -88,14 +88,10 @@ public interface IMachine
     /// <summary>Pauses the game that was found, if the settings say so.</summary>
     void PauseGame();
     void GameGoesOn();
-    /// <summary>Intel's graphics driver: the one in use, and what is known about a newer one.</summary>
+    /// <summary>Intel's graphics driver: the one in use, and a newer installer that was found.</summary>
     DriverValues Driver { get; }
-    /// <summary>A driver was downloaded, and can be installed.</summary>
-    event Action? DriverReady;
-    /// <summary>These three come back at once, and the values change later.</summary>
+    /// <summary>Looks for an installer in Downloads. Comes back at once, and the values change later.</summary>
     void LookForDriver();
-    void LoadDriver();
-    void StopDriver();
     /// <summary>Opens Intel's installer and waits for it. Returns what went wrong, or null.</summary>
     /// <param name="noPoint">Also when Windows can't make a restore point.</param>
     string? InstallDriver(bool noPoint);
@@ -210,12 +206,8 @@ public sealed class ExampleMachine : IMachine
     public void LookAtGame(nint window) { }
     public void PauseGame() { }
     public void GameGoesOn() { }
-    public DriverValues Driver { get; set; } = new("32.0.101.8826", null, DriverStep.Nothing, 0, 0, null, null, false);
-    public event Action? DriverReady;
-    public void LookForDriver() { if (Driver.Newest is null) Driver = Driver with { Newest = new("32.0.101.9261", new("https://downloadmirror.intel.com/1/gfx_win_101.9261.exe")) }; }
-    public void LoadDriver() => Driver = Driver with { Step = DriverStep.Loading, Percent = 34, Bytes = 1_160_000_000 };
-    public void StopDriver() => Driver = Driver with { Step = DriverStep.Nothing };
-    public void DriverIsReady() { Driver = Driver with { Step = DriverStep.Ready }; DriverReady?.Invoke(); }
+    public DriverValues Driver { get; set; } = new("32.0.101.8826", null, DriverStep.Nothing, null, null, false);
+    public void LookForDriver() { }
     public string? InstallDriver(bool noPoint) => null;
     public void OpenDriverPage() { }
     public ScreenInfo Screen() => new(_screen.Now!.Width, _screen.Now.Height, _screen.Now.Hz, 150);

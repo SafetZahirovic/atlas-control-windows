@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using AtlasControl.Core;
@@ -8,13 +7,14 @@ using Microsoft.Win32;
 
 namespace AtlasControl.Windows;
 
-/// <summary>Finds, downloads and starts Intel's own installer for the graphics driver. Nothing happens by itself.</summary>
-internal sealed class GraphicsDriver(Action changed)
+/// <summary>Finds Intel's installer for the graphics driver in Downloads, and starts it. Nothing happens by itself.</summary>
+/// <remarks>The browser downloads it: Intel's page doesn't answer other programs.</remarks>
+internal sealed class GraphicsDriver
 {
-    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AtlasControl", "Driver");
     private readonly Lock _lock = new();
-    private DriverValues _now = new(null, null, DriverStep.Nothing, 0, 0, null, null, false);
-    private CancellationTokenSource? _stop;
+    private DriverValues _now = new(null, null, DriverStep.Nothing, null, null, false);
+    // The file that was looked at last, as it was then
+    private (string Path, long Size, DateTime Time)? _seen;
 
     public DriverValues Values(string? before) { lock (_lock) return _now with { Now = Current(), Before = before }; }
 
@@ -31,116 +31,59 @@ internal sealed class GraphicsDriver(Action changed)
     }
 
     private void Set(Func<DriverValues, DriverValues> change) { lock (_lock) _now = change(_now); }
-    private static string FileOf(DriverOffer o) => Path.Combine(Folder, $"{o.Version}.exe");
 
-    private static HttpClient Web() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
-
-    public async Task Look()
+    /// <summary>Looks in Downloads. Checking the signature of a large file takes a moment, so each file is only checked once.</summary>
+    public void Look()
     {
-        lock (_lock) { if (_now.Step is not (DriverStep.Nothing or DriverStep.Ready)) return; _now = _now with { Step = DriverStep.Looking, Problem = null }; }
-        try
-        {
-            var offer = await Find();
-            // Also when Intel's installer finished after a restart
-            if (offer is not null && !Drivers.Newer(offer.Version, Current()) && Directory.Exists(Folder)) Directory.Delete(Folder, true);
-            Set(n => n with { Newest = offer, Step = offer is not null && File.Exists(FileOf(offer)) ? DriverStep.Ready : DriverStep.Nothing, Problem = offer is null ? "Intel's page looks different now" : null });
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException)
-        {
-            Log.Add($"Driver page: {e.Message}");
-            Set(n => n with { Step = DriverStep.Nothing, Problem = "Intel's page can't be reached" });
-        }
-    }
-
-    internal static async Task<DriverOffer?> Find()
-    {
-        using var web = Web();
-        using var time = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var offer = Drivers.Read(await web.GetStringAsync(Drivers.Page, time.Token));
-        Log.Add($"Newest Intel driver: {offer?.Version ?? "not found"}, here {Current()}");
-        return offer;
-    }
-
-    /// <summary>How large the file is, asked with its first bytes only. Null when Intel says no.</summary>
-    internal static async Task<long?> Size(DriverOffer offer)
-    {
-        using var web = Web();
-        using var time = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var ask = new HttpRequestMessage(HttpMethod.Get, offer.From) { Headers = { Range = new RangeHeaderValue(0, 1) } };
-        using var answer = await web.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, time.Token);
-        return answer.IsSuccessStatusCode ? answer.Content.Headers.ContentRange?.Length ?? answer.Content.Headers.ContentLength : null;
-    }
-
-    public async Task Load()
-    {
-        DriverOffer offer;
-        CancellationToken stop;
         lock (_lock)
         {
-            if (_now is not { Step: DriverStep.Nothing, Newest: { } o }) return;
-            (offer, _stop) = (o, new());
-            stop = _stop.Token;
-            _now = _now with { Step = DriverStep.Loading, Percent = 0, Bytes = 0, Problem = null, NoPoint = false };
-        }
-        var part = FileOf(offer) + ".part";
-        string? wrong = null;
-        try
-        {
-            // An older download is of no use any more.
-            if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
-            Directory.CreateDirectory(Folder);
-            using var web = Web();
-            using var answer = await web.GetAsync(offer.From, HttpCompletionOption.ResponseHeadersRead, stop);
-            answer.EnsureSuccessStatusCode();
-            var size = answer.Content.Headers.ContentLength ?? 0;
-            Set(n => n with { Bytes = size });
-            // The installer unpacks itself, which needs room too.
-            if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace < Math.Max(size, 1L << 30) * 4) wrong = "There isn't enough free space";
-            else
+            if (_now.Step is DriverStep.Checking or DriverStep.Installing) return;
+            FileInfo? file = null;
+            DriverFile? found = null;
+            try
             {
-                long done = 0;
-                await using (var from = await answer.Content.ReadAsStreamAsync(stop))
-                await using (var to = File.Create(part))
-                {
-                    var block = new byte[1 << 18];
-                    for (int got; (got = await from.ReadAsync(block, stop).AsTask().WaitAsync(TimeSpan.FromMinutes(1), stop)) > 0;)
-                    {
-                        await to.WriteAsync(block.AsMemory(0, got), stop);
-                        done += got;
-                        if (size > 0) Set(n => n with { Percent = (int)(done * 100 / size) });
-                    }
-                }
-                if (size > 0 && done != size) wrong = "The download was cut off";
-                else if (await Task.Run(() => NotIntel(part), stop) is { } bad) wrong = bad;
-                else File.Move(part, FileOf(offer), true);
+                if (Downloads() is { } folder && Directory.Exists(folder)) found = Drivers.Newest(Directory.EnumerateFiles(folder, "gfx_win_*.exe"), Current());
+                if (found is not null) file = new FileInfo(found.Path);
+                if (file is not null && _seen == (file.FullName, file.Length, file.LastWriteTimeUtc)) return;
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+            if (file is null) { _seen = null; if (_now.Found is not null) _now = _now with { Found = null, Step = DriverStep.Nothing, Problem = null, NoPoint = false }; return; }
+            _seen = (file.FullName, file.Length, file.LastWriteTimeUtc);
+            _now = _now with { Found = found, Step = DriverStep.Checking, Problem = null, NoPoint = false };
+            _ = Task.Run(() =>
+            {
+                string? wrong;
+                try { wrong = NotIntel(found!.Path); }
+                catch (Exception e) { wrong = e.Message; }
+                Log.Add($"Driver {found!.Version} in Downloads: {wrong ?? "signed by Intel"}");
+                Set(n => n with { Step = wrong is null ? DriverStep.Ready : DriverStep.Nothing, Problem = wrong });
+            });
         }
-        catch (OperationCanceledException) { wrong = ""; }
-        catch (Exception e) when (e is HttpRequestException or IOException or TimeoutException or UnauthorizedAccessException) { Log.Add($"Driver download: {e.Message}"); wrong = "The download stopped"; }
-        if (wrong is not null) try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Log.Add($"Driver {offer.Version} downloaded: {(wrong is "" ? "stopped by the user" : wrong ?? "done, signed by Intel")}");
-        Set(n => n with { Step = wrong is null ? DriverStep.Ready : DriverStep.Nothing, Problem = wrong is "" ? null : wrong });
-        if (wrong is null) changed();
     }
 
-    public void Stop() { lock (_lock) _stop?.Cancel(); }
+    private static string? Downloads()
+    {
+        if (SHGetKnownFolderPath(new("374DE290-123F-4565-9164-39C4925E467B"), 0, 0, out var text) != 0) return null;
+        try { return Marshal.PtrToStringUni(text); }
+        finally { Marshal.FreeCoTaskMem(text); }
+    }
 
     /// <summary>Asks for administrator rights, and waits until Intel's installer is closed. Returns what went wrong, or null.</summary>
     /// <param name="noPoint">Also without a restore point.</param>
     public string? Install(bool noPoint)
     {
-        DriverOffer offer;
+        DriverFile file;
         lock (_lock)
         {
-            if (_now is not { Step: DriverStep.Ready, Newest: { } o }) return "Nothing is downloaded";
-            offer = o;
+            if (_now is not { Step: DriverStep.Ready, Found: { } f }) return "There is no installer";
+            file = f;
             _now = _now with { Step = DriverStep.Installing, Problem = null, NoPoint = false };
         }
         var code = -1;
         string? wrong;
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--driver {(noPoint ? "now" : "point")} \"{FileOf(offer)}\"") { UseShellExecute = true, Verb = "runas" })!;
+            using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--driver {(noPoint ? "now" : "point")} \"{file.Path}\"") { UseShellExecute = true, Verb = "runas" })!;
             p.WaitForExit();
             code = p.ExitCode;
             wrong = code switch { 0 => null, 2 => "The file isn't signed by Intel", 3 => "Windows could not make a restore point", 4 => "Intel's installer didn't start", _ => $"It did not work ({code})" };
@@ -149,11 +92,10 @@ internal sealed class GraphicsDriver(Action changed)
         catch (Exception e) { wrong = e.Message; }
         var now = Current();
         // Intel's installer can also be closed without installing. Only the version in use tells.
-        var there = now == offer.Version;
+        var there = now == file.Version;
         if (wrong is null && !there) wrong = $"The driver is still {now}. It can need a restart";
-        Log.Add($"Driver {offer.Version} installed: {wrong ?? "done"}");
-        if (there || code == 2) try { Directory.Delete(Folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        Set(n => n with { Step = File.Exists(FileOf(offer)) ? DriverStep.Ready : DriverStep.Nothing, Problem = wrong, NoPoint = code == 3 });
+        Log.Add($"Driver {file.Version} installed: {wrong ?? "done"}");
+        Set(n => n with { Found = there ? null : file, Step = there || code == 2 ? DriverStep.Nothing : DriverStep.Ready, Problem = wrong, NoPoint = code == 3 });
         return wrong;
     }
 
@@ -210,12 +152,13 @@ internal sealed class GraphicsDriver(Action changed)
     [StructLayout(LayoutKind.Sequential)] private unsafe struct TrustData { public uint Size; public nint Policy, Sip; public uint Ui, Revoked, Kind; public TrustFile* File; public uint State; public nint Data, Url; public uint Flags, Context; public nint Signature; }
     [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)] private struct RestoreInfo { public int Event, Kind; public long Number; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Text; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] private struct RestoreAnswer { public uint Status; public long Number; }
+    [DllImport("shell32")] private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint user, out nint path);
     [DllImport("wintrust")] private static extern unsafe int WinVerifyTrust(nint window, Guid* action, TrustData* data);
     [DllImport("srclient", CharSet = CharSet.Unicode)] private static extern bool SRSetRestorePointW(ref RestoreInfo info, out RestoreAnswer answer);
 
     // ---- A try without installing ----------------------------------------------
 
-    /// <summary>Reads Intel's page and checks signatures, but downloads and installs nothing. Started by hand, with --driver-try and a file.</summary>
+    /// <summary>Looks in Downloads and checks signatures, but installs nothing. Started by hand, with --driver-try and a file.</summary>
     /// <param name="signed">Programs from Intel that must be accepted.</param>
     public static int Try(string file, string[] signed)
     {
@@ -224,9 +167,8 @@ internal sealed class GraphicsDriver(Action changed)
         void Must(bool ok, string what) { lines.Add($"{(ok ? "OK" : "FAILED")}: {what}"); if (!ok) bad++; }
         try
         {
-            var offer = Find().GetAwaiter().GetResult();
-            Must(offer is not null, $"Intel's page: {offer?.Version} at {offer?.From}. Here: {Current() ?? "no Intel driver"}");
-            if (offer is not null) { var size = Size(offer).GetAwaiter().GetResult(); Must(size > 100_000_000, $"Intel gives the file, {size / 1_000_000} MB"); }
+            var folder = Downloads();
+            Must(Directory.Exists(folder) && Current() is not null, $"driver {Current()}, Downloads found, newer installer there: {(Drivers.Newest(Directory.EnumerateFiles(folder!, "gfx_win_*.exe"), Current()) is { } d ? $"{d.Version} {NotIntel(d.Path) ?? "signed by Intel"}" : "none")}");
             var mine = NotIntel(Environment.ProcessPath!);
             Must(mine is not null, $"a program without a signature: {mine}");
             var edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");

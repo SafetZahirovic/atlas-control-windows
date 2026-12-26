@@ -170,13 +170,13 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 
 ## Graphics driver
 
-**Graphics > Graphics driver** compares the driver in use with the newest one on Intel's page. It looks only when you open that page, and downloads only when you press **Download**.
+**Graphics > Graphics driver** shows the driver in use, and opens Intel's page in the browser. Intel's page doesn't answer other programs, so the browser downloads the file. The panel finds `gfx_win_….exe` in Downloads by itself when it is newer.
 
-- The file comes from Intel's own server. Windows has to trust its signature, and it has to be Intel's. It is checked again right before it starts.
+- Windows has to trust the file's signature, and it has to be Intel's. It is checked again right before it starts. The file stays in Downloads, so delete it yourself afterwards.
 - **Install** needs administrator rights. It makes a restore point first, and then opens Intel's own installer. If Windows can't make a restore point, it asks before it goes on.
 - It doesn't install while a game is open, or below 40 % battery without charging.
 - To go back: the restore point, **Roll back driver** in Device Manager, or an older driver from Intel's page.
-- `AtlasControl.exe --driver-try <file> [Intel programs]` reads Intel's page and tests the signature check. It downloads and installs nothing.
+- `AtlasControl.exe --driver-try <file> [Intel programs]` looks in Downloads and tests the signature check. It installs nothing.
 
 ## Screen
 

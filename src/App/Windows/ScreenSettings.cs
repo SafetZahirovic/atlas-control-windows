@@ -67,7 +67,10 @@ internal static unsafe class ScreenSettings
     {
         var p = (byte)Math.Clamp(percent, ScreenRules.Darkest, 100);
         if (!Lcd(0x23049C, [3, p, p], null)) return "the screen doesn't take it";
-        return Brightness() == p ? null : "the screen kept the old value";
+        // It takes a moment until the screen says the new value.
+        int? now = null;
+        for (var i = 0; i < 25; i++) { if ((now = Brightness()) == p) return null; Thread.Sleep(20); }
+        return $"the screen says {now}";
     }
 
     private static bool Lcd(uint what, byte[]? give, byte[]? get)
@@ -181,7 +184,7 @@ internal static class ScreenTry
             lines.Add($"Sizes: {string.Join(", ", ScreenRules.Sizes(values))}. Rates: {string.Join(", ", ScreenRules.Rates(values))}");
             if (light is { } l)
             {
-                try { foreach (var p in new[] { 30, 50 }) Must(ScreenSettings.SetBrightness(p) is null, $"brightness {p}"); }
+                try { foreach (var p in new[] { 30, 50 }) { var t = System.Diagnostics.Stopwatch.StartNew(); var wrong = ScreenSettings.SetBrightness(p); Must(wrong is null, $"brightness {p} after {t.ElapsedMilliseconds} ms {wrong}"); } }
                 finally { ScreenSettings.SetBrightness(l); }
                 Must(ScreenSettings.Brightness() == l, $"brightness back at {l}");
             }

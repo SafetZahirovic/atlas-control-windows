@@ -26,6 +26,7 @@ internal static class Program
             return 0;
         }
         if (args is ["--graphics-try", var tried]) return GraphicsTry.Run(tried);
+        if (args is ["--screen-try", var seen]) return ScreenTry.Run(seen);
         if (args is ["--button", "on" or "off"]) return ButtonSwitch.Set(args[1] == "on");
         if (args is ["--fans", "on" or "off"]) return FanService.Set(args[1] == "on");
         if (args is ["--acer", "on" or "off"]) return AcerSoftware.Set(args[1] == "on");

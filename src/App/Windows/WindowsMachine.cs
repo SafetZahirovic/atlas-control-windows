@@ -329,6 +329,48 @@ internal sealed partial class WindowsMachine : IMachine
         return new(percent, watts, charging, cpu, _chip.Watts(), (mem.Total - mem.Free) / gb, mem.Total / gb);
     }
 
+    public ScreenValues ReadScreen()
+    {
+        VrrValues? vrr = null;
+        if (NotAllowed is null)
+            lock (_graphicsLock)
+                try { vrr = ScreenSettings.Values(ScreenSettings.Vrr()); }
+                catch (Exception e) { Log.Add($"VRR: {e.Message}"); }
+        return new(ScreenSettings.Now(), ScreenSettings.All(), ScreenSettings.BuiltIn(), ScreenSettings.Brightness(), vrr);
+    }
+
+    public string? SetScreen(ScreenMode mode, bool keep)
+    {
+        var before = ScreenSettings.Now();
+        var wrong = ScreenSettings.Set(mode, keep);
+        Log.Add($"Screen: {before} -> {mode}{(keep ? "" : ", not kept yet")}: {wrong ?? "done"}");
+        return wrong;
+    }
+
+    public string? SetBrightness(int percent)
+    {
+        var wrong = ScreenSettings.SetBrightness(percent);
+        if (wrong is not null) Log.Add($"Brightness {percent} %: {wrong}");
+        return wrong;
+    }
+
+    public string? SetVrr(bool on)
+    {
+        if (NotAllowed is { } not) return not;
+        lock (_graphicsLock)
+        {
+            try
+            {
+                var before = ScreenSettings.Vrr();
+                if (!on && ScreenSettings.Values(before) is { On: true }) { PowerSettings.VrrBefore = before; Settings.Save(PowerSettings); }
+                var wrong = ScreenSettings.SetVrr(on, PowerSettings.VrrBefore);
+                Log.Add($"VRR {(on ? "on" : "off")}: {wrong ?? "done"}, {ScreenSettings.Values(ScreenSettings.Vrr())}");
+                return wrong;
+            }
+            catch (Exception e) { Log.Add($"VRR: {e.Message}"); return e.Message; }
+        }
+    }
+
     public ScreenInfo? Screen()
     {
         var mode = new Native.DevMode { Size = (ushort)Marshal.SizeOf<Native.DevMode>() };

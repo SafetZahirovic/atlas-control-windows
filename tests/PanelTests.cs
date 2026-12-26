@@ -693,12 +693,62 @@ public class PanelTests
         public LiveValues Live() => _m.Live();
         public PowerValues? Power() => _m.Power();
         public ScreenInfo? Screen() => _m.Screen();
+        public bool OtherScreen { set => _m.OtherScreen = value; }
+        public ScreenValues ReadScreen() => _m.ReadScreen();
+        public string? SetScreen(ScreenMode mode, bool keep) { Asked.Add($"{mode.Width} {mode.Height} {mode.Hz} {(keep ? "keep" : "try")}"); return _m.SetScreen(mode, keep); }
+        public string? SetBrightness(int percent) { Asked.Add($"Bright {percent}"); return _m.SetBrightness(percent); }
+        public string? SetVrr(bool on) { Asked.Add($"VRR {on}"); return _m.SetVrr(on); }
         public List<ServiceRow> Services() => _m.Services();
         public string ToggleKeyboard() => "";
         public void OpenSettings(string page) { }
         public IReadOnlyList<string> Details() => [];
         public bool? OnlyAtlasControl => null;
         public string? SetOnlyAtlasControl(bool on) => null;
+    }
+
+    [Fact]
+    public Task Screen_can_be_changed_with_a_controller()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && (Avalonia.Automation.AutomationProperties.GetName(b) ?? (b as Button)?.Content as string) == name);
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            view.Show("Screen");
+            await Settle(300);
+            Assert.True(Named("Brightness").IsFocused);
+            Picture(window, "Screen");
+            view.Press(Pad.Right); await Settle(200);
+            view.Press(Pad.Left); await Settle(200);
+            Assert.Equal(["Bright 75", "Bright 70"], machine.Asked);
+            // Nothing is dark while the brightness changes.
+            await Settle(200);
+            Picture(window, "Screen-bright");
+            await Press("Refresh rate 60");
+            Assert.True(Named("Refresh rate 60").IsFocused);
+            await Press("Resolution");
+            Picture(window, "Screen-list");
+            Assert.DoesNotContain("1366", AllText(view));
+            await Press("Resolution 1280 × 800");
+            await Press("VRR");
+            Assert.Contains("always runs at its full rate", AllText(view));
+            Assert.Equal(["1920 1200 60 keep", "1280 800 60 keep", "VRR False"], machine.Asked[2..]);
+            // Another screen can stay black, so it asks.
+            machine.OtherScreen = true;
+            view.Show("Screen");
+            await Settle(300);
+            await Press("Refresh rate 120");
+            Assert.True(Named("Keep").IsFocused);
+            Picture(window, "Screen-keep");
+            view.Press(Pad.Right); await Settle(50);
+            view.Press(Pad.A); await Settle(300);
+            await Press("Refresh rate 100");
+            await Press("Keep");
+            Assert.Equal(["1280 800 120 try", "1280 800 60 try", "1280 800 100 try", "1280 800 100 keep"], machine.Asked[5..]);
+            Assert.DoesNotContain("Keep this", AllText(view));
+            await Press("FPS limit");
+            Assert.Equal("Graphics", view.Tab);
+        }, machine);
     }
 
     [Fact]

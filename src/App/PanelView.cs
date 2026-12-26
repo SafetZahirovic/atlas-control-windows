@@ -36,6 +36,8 @@ public sealed class PanelView : UserControl
     private readonly TextBlock _status = Ui.Text("", 14, Ui.Dim), _backHint = Ui.Text("Close", 13, Ui.Dim);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Action? _refresh, _goBack;
+    /// <summary>Makes the rest dark again, after the brightness was changed.</summary>
+    private readonly DispatcherTimer _dark = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
     public string Tab { get; private set; } = "Power";
     public bool HasPage => _goBack is not null;
@@ -96,6 +98,7 @@ public sealed class PanelView : UserControl
         _panel = new Border { Width = PanelWidth, HorizontalAlignment = HorizontalAlignment.Right, Background = Ui.Back, BorderBrush = Ui.Line, BorderThickness = new(1, 0, 0, 0), RenderTransform = _move, Child = body };
         Content = new Panel { Children = { _scrim, _panel } };
         _timer.Tick += (_, _) => Tick();
+        _dark.Tick += (_, _) => { _dark.Stop(); if (_timer.IsEnabled && Tab != "Overlay") _scrim.Opacity = 1; };
         _above.Children.Add(_frame);
         _scroll.Content = _page;
         _page.LayoutUpdated += (_, _) => PlaceFrame();
@@ -139,7 +142,7 @@ public sealed class PanelView : UserControl
         SetPage(null, tab switch
         {
             "Power" => PowerTab(),
-            "Screen" => ScreenTab(),
+            "Screen" => ScreenPage(),
             "Controls" => ControlsTab(),
             "Windows" => WindowsTab(),
             "Graphics" => Graphics(),
@@ -542,15 +545,10 @@ public sealed class PanelView : UserControl
         ];
     }
 
-    private Control ScreenTab()
+    private Control ScreenPage()
     {
         _refresh = null;
-        var s = _machine.Screen();
-        return Ui.Stack(Ui.CardOf(
-                Ui.Row("Resolution", null, Ui.Text(s is null ? "Unknown" : $"{s.Width} × {s.Height}", color: Ui.Dim)),
-                Ui.Row("Refresh rate", null, Ui.Text(s is null ? "Unknown" : $"{s.Hz} Hz", color: Ui.Dim)),
-                Ui.Row("Size of text and apps", null, Ui.Text(s is null ? "Unknown" : $"{s.ScalePercent} %", color: Ui.Dim))),
-            Ui.Head("Opens in Windows"), Ui.CardOf(Settings("Screen settings", null, "display"), Settings("Night light", null, "nightlight"), Settings("HDR", null, "display-hdr")));
+        return new ScreenTab(_machine, () => Show("Graphics"), () => { _scrim.Opacity = 0; _dark.Stop(); _dark.Start(); }, Settings).Page;
     }
 
     private Control ControlsTab()

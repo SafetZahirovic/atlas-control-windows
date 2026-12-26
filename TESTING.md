@@ -168,6 +168,21 @@ The app keeps what happened in `%LOCALAPPDATA%\AtlasControl\events.txt`, also af
 
 `AtlasControl.exe --limiter-try <file>` limits a small window of its own to 25 and 45 FPS and writes down what it measured.
 
+## Screen
+
+**Screen** changes Windows' own settings and Intel's driver, without administrator rights. They stay without Atlas Control.
+
+- **Brightness** counts for battery and charger. The dark part goes away while you change it.
+- **Resolution** shows the 16:10 and 16:9 sizes. The built-in screen changes at once. A TV or monitor asks if you see the picture, and goes back after 15 seconds without an answer.
+- **VRR** turned off here remembers what the driver had, and gets that back.
+- `AtlasControl.exe --screen-try <file>` tries it all and puts it back at once. The screen flickers. Close games first.
+
+| Try | Should happen |
+|---|---|
+| Brightness with the controller and with a finger | Changes at once, and the game isn't dark meanwhile |
+| Another resolution with the panel open | The panel still fills the whole height at the right |
+| VRR off and on | **Now 48 to 120 Hz** is back |
+
 ## Intel graphics
 
 **Graphics** sets Intel's own driver. The driver keeps the settings, so Intel's app shows the same, and they stay without Atlas Control.

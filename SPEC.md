@@ -97,11 +97,11 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 
 | Atlas Control | In Windows | Sure? | When |
 |---|---|---|---|
-| Brightness, resolution, refresh rate | **Already in Windows.** Only shortcuts here | I | 1 |
+| Brightness, resolution, refresh rate | **Already in Windows**, and set the same way here. A TV or monitor asks if the picture is there | Built | 1 |
 | Games follow a TV or monitor | **Linux only** (gamescope). Windows changes the desktop itself | I | – |
 | Other power mode when docked | **Likely the same**, detected by Windows | I | 2 |
 | Picture: contrast, vibrancy, warmth | **Different.** Intel's graphics library has colour functions. Night light and HDR may conflict | V: exists, ?: here | 2 |
-| VRR on and off | **Different.** Windows setting and Intel's library | V: exists, ?: here | 2 |
+| VRR on and off | **Different.** Intel's library: the profile Off, and back to what it was. The Atlas has 48 to 120 Hz | Built | 2 |
 | VRR from 28 Hz | **Different.** Exists for Windows in [Atlas8Tweaks](https://github.com/KillerPixelCrew/Atlas8Tweaks) and WSGM. Changes what Windows knows about the screen, needs a restart and private driver calls. Link to theirs first | V | 3 |
 | VRR through a dock | **Already in Windows**, if dock and screen can do it | ? | – |
 

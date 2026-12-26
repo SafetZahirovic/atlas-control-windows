@@ -51,6 +51,8 @@ public sealed class Controller(IMachine machine, Action exit)
             Title = "Atlas Control", WindowDecorations = WindowDecorations.None, CanResize = false, ShowInTaskbar = false, Topmost = true, ShowActivated = true,
             Background = Brushes.Transparent, TransparencyLevelHint = [WindowTransparencyLevel.Transparent], Content = _view, WindowStartupLocation = WindowStartupLocation.Manual
         };
+        // Another resolution, or a TV: the panel keeps filling the screen.
+        _window.Screens.Changed += (_, _) => { if (_open) Place(_window); };
         _window.KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; _view.Back(); } };
         _window.Closing += (_, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Close(); } };
 

@@ -13,6 +13,21 @@ public class CoreTests
     }
 
     [Fact]
+    public void Screen_offers_sizes_that_fit_and_keeps_the_rate()
+    {
+        ScreenMode[] all = [new(640, 480, 120), new(1920, 1200, 60), new(1920, 1200, 120), new(1280, 1024, 60), new(1280, 800, 60), new(1280, 800, 75), new(1920, 1080, 144)];
+        var s = new ScreenValues(new(1920, 1200, 120), all, true, null, null);
+        Assert.Equal([(1920, 1200), (1920, 1080), (1280, 800)], ScreenRules.Sizes(s));
+        Assert.Equal([60, 120], ScreenRules.Rates(s));
+        Assert.Equal(new(1280, 800, 75), ScreenRules.Resized(s, 1280, 800));
+        // Only faster ones there
+        Assert.Equal(new(1920, 1080, 144), ScreenRules.Resized(s, 1920, 1080));
+        Assert.Null(ScreenRules.Resized(s, 1, 1));
+        Assert.Contains((640, 480), ScreenRules.Sizes(s with { Now = new(640, 480, 120) }));
+        Assert.Empty(ScreenRules.Rates(s with { Now = null }));
+    }
+
+    [Fact]
     public void Reads_the_predator_button()
     {
         Assert.True(AtlasReports.PredatorButton(Hex("3781FF")));

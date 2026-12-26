@@ -89,6 +89,12 @@ public interface IMachine
     void PauseGame();
     void GameGoesOn();
     ScreenInfo? Screen();
+    /// <summary>What the screen has and offers. Not for the window's own thread, like the three below.</summary>
+    ScreenValues ReadScreen();
+    /// <param name="keep">False until the user has seen that the picture is there.</param>
+    string? SetScreen(ScreenMode mode, bool keep);
+    string? SetBrightness(int percent);
+    string? SetVrr(bool on);
     List<ServiceRow> Services();
     /// <summary>Opens or closes Windows' touch keyboard. Returns what happened, for the test report.</summary>
     string ToggleKeyboard();
@@ -192,7 +198,14 @@ public sealed class ExampleMachine : IMachine
     public void LookAtGame(nint window) { }
     public void PauseGame() { }
     public void GameGoesOn() { }
-    public ScreenInfo Screen() => new(1920, 1200, 120, 150);
+    public ScreenInfo Screen() => new(_screen.Now!.Width, _screen.Now.Height, _screen.Now.Hz, 150);
+    private static readonly int[] Rates = [120, 100, 75, 60, 48];
+    private ScreenValues _screen = new(new(1920, 1200, 120), [.. new[] { (1920, 1200), (640, 480), (1280, 720), (1280, 800), (1280, 1024), (1366, 768), (1600, 900), (1680, 1050), (1920, 1080) }.SelectMany(z => Rates.Select(r => new ScreenMode(z.Item1, z.Item2, r)))], true, 70, new(true, 48, 120));
+    public bool OtherScreen { set => _screen = _screen with { BuiltIn = !value, Brightness = value ? null : 70 }; }
+    public ScreenValues ReadScreen() => _screen;
+    public string? SetScreen(ScreenMode mode, bool keep) { _screen = _screen with { Now = mode }; return null; }
+    public string? SetBrightness(int percent) { _screen = _screen with { Brightness = percent }; return null; }
+    public string? SetVrr(bool on) { _screen = _screen with { Vrr = new(on, on ? 48 : 120, 120) }; return null; }
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }
     public IReadOnlyList<string> Details() => ["Example"];

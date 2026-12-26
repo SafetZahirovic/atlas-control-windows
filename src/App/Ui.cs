@@ -87,7 +87,8 @@ internal static class Ui
 
     /// <summary>A few choices next to each other in one dark bar.</summary>
     /// <param name="wide">Over the whole width, else as small as the names allow.</param>
-    public static Control Segment(string title, IEnumerable<(int Value, string Name)> choices, int now, Action<int> chosen, bool wide = false)
+    /// <param name="small">For short numbers.</param>
+    public static Control Segment(string title, IEnumerable<(int Value, string Name)> choices, int now, Action<int> chosen, bool wide = false, bool small = false)
     {
         Panel s = wide ? new Avalonia.Controls.Primitives.UniformGrid { Rows = 1 } : new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (value, name) in choices)
@@ -99,7 +100,7 @@ internal static class Ui
                 chosen(value);
             }, value == now);
             b.Classes.Add("flat");
-            (b.MinWidth, b.MinHeight, b.Padding, b.CornerRadius, b.HorizontalAlignment) = (wide ? 0 : 64, 38, new(wide ? 2 : 10, 0), new(5), HorizontalAlignment.Stretch);
+            (b.MinWidth, b.MinHeight, b.Padding, b.CornerRadius, b.HorizontalAlignment) = (wide ? 0 : small ? 46 : 64, 38, new(wide ? 2 : small ? 6 : 10, 0), new(5), HorizontalAlignment.Stretch);
             Avalonia.Automation.AutomationProperties.SetName(b, $"{title} {name}");
             s.Children.Add(b);
         }
@@ -120,7 +121,7 @@ internal static class Ui
         return b;
     }
 
-    /// <summary>A whole row that opens something.</summary>    /// <summary>A whole row that opens something.</summary>
+    /// <summary>A whole row that opens something.</summary>
     public static Button GoRow(string title, string? sub, Action click)
     {
         var b = new Button { Content = Row(title, sub, Icon("Go", 18)), Tag = Nav, Padding = new(14, 0), Margin = new(-14, 0), Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CornerRadius = new(8) };

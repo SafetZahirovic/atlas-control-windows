@@ -14,7 +14,9 @@ public static class Games
         "AtlasControl", "explorer", "steam", "steamwebhelper", "gameoverlayui", "gameoverlayui64", "EpicGamesLauncher", "EpicWebHelper", "GalaxyClient", "Battle.net", "EADesktop", "upc", "UbisoftConnect",
         "XboxPcApp", "XboxGameBar", "GameBar", "Handheld.Desktop", "Handheld.Widget", "Playnite.DesktopApp", "Playnite.FullscreenApp", "OptiScaler",
         "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "Discord", "Spotify", "vlc", "mpv", "mpc-hc64", "kodi", "obs64",
-        "Moonlight", "chiaki", "chiaki-ng", "parsecd", "GeForceNOW", "steamlink", "streaming_client"
+        "Moonlight", "chiaki", "chiaki-ng", "parsecd", "GeForceNOW", "steamlink", "streaming_client",
+        // They draw like games do, and would keep RTSS open.
+        "WindowsTerminal", "IntelGraphicsSoftware", "IntelGraphicsSoftware.Overlay", "PredatorSense", "Notepad", "Photos", "Microsoft.Media.Player", "ms-teams", "WhatsApp", "slack", "Code", "TabTip"
     };
 
     // Online games whose protection can't be seen in their folder.

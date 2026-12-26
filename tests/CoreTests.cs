@@ -586,6 +586,7 @@ public class CoreTests
     [InlineData(@"C:\Program Files (x86)\Steam\steamwebhelper.exe", true, false)]
     [InlineData(@"C:\Program Files\Google\Chrome\Application\Chrome.exe", true, false)]
     [InlineData(@"D:\steamapps\common\x\chiaki.exe", true, false)]
+    [InlineData(@"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.23\WindowsTerminal.exe", true, false)]
     public void Only_games_are_paused(string path, bool fills, bool game) => Assert.Equal(game, Games.IsGame(path, @"C:\Windows", () => fills));
 
     [Fact]

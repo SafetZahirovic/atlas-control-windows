@@ -54,11 +54,11 @@ public class CoreTests
         Assert.Equal(Shortcut.None, s.Back(Pad.M1));
         Assert.Equal(Shortcut.DesktopMode, s.Back(Pad.M1 | Pad.M2));
         Assert.Equal(Shortcut.None, s.Back(Pad.M1 | Pad.M2));
-        Assert.Equal(Shortcut.None, s.Back(Pad.M1 | Pad.X));
+        Assert.Equal(Shortcut.None, s.Back(Pad.M1 | Pad.RB));
         Assert.Equal(Shortcut.None, s.Back(Pad.None));
-        Assert.Equal(Shortcut.Keyboard, s.Back(Pad.M1 | Pad.X));
+        Assert.Equal(Shortcut.Keyboard, s.Back(Pad.M1 | Pad.RB));
         s.Back(Pad.None);
-        Assert.Equal(Shortcut.NextOverlay, s.Back(Pad.M1 | Pad.Y));
+        Assert.Equal(Shortcut.NextOverlay, s.Back(Pad.M1 | Pad.LB));
         s.Back(Pad.None);
         Assert.Equal(Shortcut.None, s.Back(Pad.M2 | Pad.X));
     }

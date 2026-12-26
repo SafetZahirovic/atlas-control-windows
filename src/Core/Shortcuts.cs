@@ -10,7 +10,7 @@ public sealed class Shortcuts
     private bool _holdDone;
     private TimeSpan? _holdSince;
 
-    /// <summary>M1 + M2, M1 + X and M1 + Y on the Atlas.</summary>
+    /// <summary>M1 + M2, M1 + RB and M1 + LB on the Atlas. PredatorSense uses M1 and M2 with the D-pad, A, B, X and Y.</summary>
     public Shortcut Back(Pad held)
     {
         if ((held & (Pad.M1 | Pad.M2)) == 0) { _backDone = false; return Shortcut.None; }
@@ -18,8 +18,8 @@ public sealed class Shortcuts
         var found = held switch
         {
             _ when held.HasFlag(Pad.M1 | Pad.M2) => Shortcut.DesktopMode,
-            _ when held.HasFlag(Pad.M1 | Pad.X) => Shortcut.Keyboard,
-            _ when held.HasFlag(Pad.M1 | Pad.Y) => Shortcut.NextOverlay,
+            _ when held.HasFlag(Pad.M1 | Pad.RB) => Shortcut.Keyboard,
+            _ when held.HasFlag(Pad.M1 | Pad.LB) => Shortcut.NextOverlay,
             _ => Shortcut.None
         };
         _backDone = found != Shortcut.None;

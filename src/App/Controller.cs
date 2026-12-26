@@ -58,7 +58,7 @@ public sealed class Controller(IMachine machine, Action exit)
     {
         if (s == Shortcut.DesktopMode) Desktop(!_view!.DesktopModeOn, true);
         else if (s == Shortcut.Keyboard) Keyboard();
-        else if (s == Shortcut.NextOverlay) Toast.Show("The overlay is not built yet", "M1 + Y works");
+        else if (s == Shortcut.NextOverlay) Toast.Show("The overlay is not built yet", "M1 + LB works");
     }
 
     private void Desktop(bool on, bool say)

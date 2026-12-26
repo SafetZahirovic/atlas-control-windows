@@ -296,7 +296,7 @@ public sealed class PanelView : UserControl
         return Ui.Stack([Ui.Head("Desktop mode"),
             Ui.CardOf(
                 Ui.Row("Controller as mouse", "Starts when you close this panel. M1 + M2 also turns it on or off", Ui.Switch(DesktopModeOn, on => DesktopModeAsked?.Invoke(on))),
-                Ui.Row("Keyboard", "Also M1 + X, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke()))),
+                Ui.Row("Keyboard", "Also M1 + RB, or X in desktop mode", Ui.Button("Open", () => KeyboardAsked?.Invoke()))),
             Ui.Note("Right stick: pointer. Left stick: scroll. RT: click. LT: right click. A: Enter. B: Escape. Y: Start menu. LB and RB: change tab."),
             .. button, Ui.Head("What the buttons send"), Ui.CardOf(log),
             Ui.Note("M1 and M2 only show up here after you set the back buttons to system hotkeys in PredatorSense.")]);

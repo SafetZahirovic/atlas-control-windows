@@ -225,11 +225,11 @@ The wish: use the controller as mouse and keyboard, turn that on and off with M1
 | X | Keyboard | Y | Start menu |
 | D-pad | Arrow keys | LB, RB | Change tab |
 
-**Shortcuts:** M1 + M2 turns desktop mode on or off, M1 + X opens the keyboard, M1 + Y changes the overlay level. Desktop mode can also turn itself on in the desktop and off in games.
+**Shortcuts:** M1 + M2 turns desktop mode on or off, M1 + RB opens the keyboard, M1 + LB changes the overlay level. PredatorSense already uses M1 and M2 with the D-pad, A, B, X and Y in this mode (**V**: M1 + X opened our keyboard and Windows' projection menu), so ours stay away from those. Desktop mode can also turn itself on in the desktop and off in games.
 
 **M1 and M2 are either shortcuts or game buttons, not both:**
 
-- The controller has a mode that Acer calls System Hotkeys. While M1 or M2 is held, the game gets **no** button presses, and our program gets all of them instead (**V**, measured by LibHandheld with firmware 1.05). That is just right for shortcuts: M1 + X does nothing in the game.
+- The controller has a mode that Acer calls System Hotkeys. While M1 or M2 is held, the game gets **no** button presses, and our program gets all of them instead (**V**, measured by LibHandheld with firmware 1.05). That is just right for shortcuts: M1 + RB does nothing in the game.
 - In that mode the game can't use M1 and M2 (**V**). If they are set to A or a stick press, the shortcuts are off, and desktop mode is turned on from the panel instead.
 - One detail to test: a left stick press didn't show up while M1 or M2 was held.
 

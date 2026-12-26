@@ -8,7 +8,7 @@ Status: idea only, 26 December 2026. Nothing is built, and nothing here was trie
 
 The conditions:
 
-1. **The Predator button must be tested first.** Its press can be read without Acer's software. We now know [what opens PredatorSense](#the-predator-button). Stopping only that is not tried yet.
+1. **The Predator button must be tested first.** Its press can be read without Acer's software. We now know [what opens PredatorSense](#the-predator-button). A switch in the app stops only that, and it works on a real Atlas 8.
 2. **It can't be on top of everything.** It works over the desktop and borderless games. A game in true exclusive fullscreen will probably minimise while the panel is open.
 3. **Not every feature should come along.** Some are already in Windows, some only make sense on Linux, and remapping every button would need extra drivers.
 4. **Only one program may control the hardware at a time.**
@@ -324,6 +324,8 @@ With all of Acer's software off, PredatorSense no longer opens (**V**).
 
 **What opens it**, found on an Atlas 8 on 26 December 2026 (PredatorSense 1.0.1563.0, **V**): each short press makes `PredatorHandheldLauncher.exe` run, and that shows or hides PredatorSense. The left button runs the same program with `/launch-widget`. The only Acer program found with this path in it is `AcerHardwareService.exe`, so that most likely starts it. The path is fixed in the program, and that service has other jobs too, such as sound modes, so turning the service off is too much. The best place to step in is the launcher, and only when it runs without extra words. View + Menu does not start it.
 
+**Solved:** a switch in the app makes Windows run our small helper in place of the launcher. It skips the short press while Atlas Control runs, and passes on everything else. On a real Atlas 8 the Predator button then opens only our panel (**V**). See [TESTING.md](TESTING.md#only-one-panel).
+
 Three steps, from safest:
 
 1. **Hold to open.** Listen for F22 and change nothing. A short press still opens PredatorSense. Possible catch: Windows may not let a background program take the focus after a HID report, while a registered hotkey is a clean way (**I**).
@@ -444,7 +446,7 @@ First the performance overlay, desktop mode and the graphics settings, since the
 
 ## Still open
 
-1. Can we stop only the launcher that opens PredatorSense, without losing the left button?
+1. Does the switch for the Predator button survive updates of PredatorSense and Windows?
 2. Can the panel take focus from a game every time?
 3. Does the controller reach the panel while Steam runs?
 4. Do Acer's services overwrite our power, fan and light settings, and how fast?

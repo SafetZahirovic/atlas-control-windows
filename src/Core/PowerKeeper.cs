@@ -31,6 +31,7 @@ public sealed class PowerSettings
     public bool Shortcuts { get; set; }
     /// <summary>What M1 and M2 did before.</summary>
     public BackKeyMode? StockKeys { get; set; }
+    public LightSettings Lights { get; set; } = new();
     /// <summary>If the game is paused while the panel is open.</summary>
     public bool PauseGames { get; set; }
     /// <summary>Games that are never paused.</summary>

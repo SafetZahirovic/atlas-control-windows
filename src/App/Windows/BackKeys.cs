@@ -5,8 +5,6 @@ namespace AtlasControl.Windows;
 /// <summary>Lets M1 and M2 send shortcuts, so PredatorSense isn't needed for that. Needs no administrator rights.</summary>
 internal static class BackKeys
 {
-    private static readonly Lock Turn = new();
-
     /// <summary>Null when the controller doesn't say.</summary>
     public static BackKeyMode? Read()
     {
@@ -33,29 +31,14 @@ internal static class BackKeys
 
     private static (byte Controller, BackKeyMode Keys)? Talk(BackKeyMode? wanted)
     {
-        lock (Turn)
+        using var line = new PadLine();
+        if (wanted is { } w)
         {
-            var (device, _) = Hid.Open("vid_0502&pid_f901", (caps, version) => BackKeyTalk.IsKnown(caps, version) ? BackKeyTalk.Length : 0, true);
-            using var line = new FileStream(device, FileAccess.ReadWrite, 0, true);
-            if (wanted is { } w)
-            {
-                // Sent once. Asking afterwards decides if it worked.
-                line.Write(BackKeyTalk.Choose(w));
-                Thread.Sleep(100);
-            }
-            line.Write(BackKeyTalk.Question());
-            using var wait = new CancellationTokenSource(1000);
-            var answer = new byte[BackKeyTalk.Length];
-            try
-            {
-                // Answers to other programs come by here too.
-                while (true)
-                {
-                    var got = line.ReadAsync(answer, wait.Token).AsTask().GetAwaiter().GetResult();
-                    if (BackKeyTalk.Read(answer.AsSpan(0, got)) is { } found) return found;
-                }
-            }
-            catch (OperationCanceledException) { return null; }
+            // Sent once. Asking afterwards decides if it worked.
+            line.Send(BackKeyTalk.Choose(w));
+            Thread.Sleep(100);
         }
+        var answer = line.Ask(BackKeyTalk.Question(), r => BackKeyTalk.Read(r) is null ? null : r);
+        return answer is null ? null : BackKeyTalk.Read(answer);
     }
 }

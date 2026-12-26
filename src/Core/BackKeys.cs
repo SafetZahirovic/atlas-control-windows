@@ -3,7 +3,7 @@ namespace AtlasControl.Core;
 /// <summary>What the controller does with M1 and M2. PredatorSense calls the second one System Hotkeys.</summary>
 public enum BackKeyMode : byte { Buttons = 0, Shortcuts = 1, Off = 2 }
 
-/// <summary>The only two messages this app sends to the controller: ask for the modes, and choose what M1 and M2 do.</summary>
+/// <summary>Two messages for the controller: ask for the modes, and choose what M1 and M2 do.</summary>
 /// <remarks>From LibHandheld. It only lasts in the controller's working memory; nothing is saved in the controller.</remarks>
 public static class BackKeyTalk
 {

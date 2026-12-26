@@ -2,7 +2,7 @@
 
 | What | For | License | Copyright |
 |---|---|---|---|
-| [LibHandheld](https://github.com/KillerPixelCrew/LibHandheld) | How the Atlas buttons report what is pressed | MIT | Copyright (c) 2026 Killer Pixel Crew |
+| [LibHandheld](https://github.com/KillerPixelCrew/LibHandheld) | How the Atlas buttons, lights and controller settings work | MIT | Copyright (c) 2026 Killer Pixel Crew |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) | The window and everything in it | MIT | Copyright 2013-2026 © The AvaloniaUI Project |
 | [MicroCom](https://github.com/kekekeks/MicroCom) | Part of Avalonia | MIT | Copyright 2021 © Nikita Tsukanov |
 | [.NET](https://github.com/dotnet/runtime) | Runs the app | MIT | Copyright (c) .NET Foundation and Contributors |

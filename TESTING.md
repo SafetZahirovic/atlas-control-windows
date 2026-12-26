@@ -94,7 +94,7 @@ The device decides again:
 
 Files, drivers, Acer Care Center and the Device Enabling service stay as they are. If one step fails, it puts everything back. The same switch turns it all on again, the way it was. Do that before you remove Atlas Control.
 
-**What you can't do meanwhile:** change the lights, the buttons, vibration or the sticks, and get BIOS or controller updates through PredatorSense.
+**What you can't do meanwhile:** change the buttons, vibration or the sticks, and get BIOS or controller updates through PredatorSense.
 
 **A freshly installed Windows** needs none of Acer's software for the panel, the buttons, power modes, fans and the charge limit. This has not been tried yet.
 
@@ -113,3 +113,20 @@ Files, drivers, Acer Care Center and the Device Enabling service stay as they ar
 | Close with B | The game goes on, and doesn't get the B |
 | Leave the panel open for a minute, then close it | The game goes on, with sound |
 | The same with a borderless and a fullscreen game | The same |
+
+## Lights
+
+**Lights → Own lights** is off until you turn it on. Then the app saves how the rings were, and sets them the way you choose. Turning it off puts the rings back.
+
+- Only the controller's working memory is changed. What is stored in it stays, so the lights are the old ones again after it loses power. The app sets yours again at the start and after sleep.
+- **Exit Atlas Control** leaves the lights as they are.
+- The back light can't be read, so it keeps its last colour when you turn own lights off.
+- The effect numbers of the back light come from the [kbrgb](https://github.com/shwetankg07/kbrgb) project.
+
+| Try | Should happen |
+|---|---|
+| Solid, with red, green and blue | Both rings and the back have that colour |
+| Each ring by itself, left red and right blue | Left and right are not swapped |
+| Every effect | It moves. The back joins in or is steady |
+| Sleep and wake, and restart | Your lights come back within about 15 seconds |
+| Turn own lights off | The rings are as before |

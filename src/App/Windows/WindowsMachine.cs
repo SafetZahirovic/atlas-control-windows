@@ -40,6 +40,9 @@ internal sealed partial class WindowsMachine : IMachine
             last = now;
             // Until it worked once, because the controller can come later than the app.
             if (PowerSettings.Shortcuts && (first || woke)) first = Windows.BackKeys.Set(BackKeyMode.Shortcuts) is not null;
+            // Twice, because the controller can still be starting. Not forever, if it never works.
+            if (woke) (_lightTurns, _lightTries) = (2, 0);
+            if (_lightTurns > 0 && PowerSettings.Lights.Enabled && _lightTries++ < 12 && Windows.Lights.Set(PowerSettings.Lights) is null) _lightTurns--;
             _keys?.Change(5000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
         _blowing = new Timer(_ =>
@@ -88,6 +91,16 @@ internal sealed partial class WindowsMachine : IMachine
         return null;
     }
 
+    private int _lightTurns = 2, _lightTries;
+
+    public string? SetLights(LightSettings lights)
+    {
+        if (NotAllowed is { } not) return not;
+        PowerSettings.Lights = LightSettings.Clean(lights);
+        Settings.Save(PowerSettings);
+        return Windows.Lights.Set(PowerSettings.Lights);
+    }
+
     public AcerState Acer => Info.IsAtlas8 ? AcerSoftware.State : AcerState.NotInstalled;
 
     public string? SetAcer(bool on)
@@ -104,6 +117,7 @@ internal sealed partial class WindowsMachine : IMachine
         // Acer's programs can change things while they stop or start.
         if (choice != PowerChoice.None) _keeper.Choose(choice, steady, brief);
         _fans.Afresh();
+        (_lightTurns, _lightTries) = (2, 0);
         return null;
     }
 

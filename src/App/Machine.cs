@@ -11,7 +11,7 @@ public sealed record MachineInfo(string Maker, string Model, string Bios, string
     public bool IsAtlas8 => Model.Contains("PA08-I51", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts and ReleasePower change the device.</summary>
+/// <summary>Everything the panel asks of Windows. Only Choose, SetCharge, SetFans, SetShortcuts, SetLights and ReleasePower change the device.</summary>
 public interface IMachine
 {
     MachineInfo Info { get; }
@@ -38,6 +38,8 @@ public interface IMachine
     /// <summary>What M1 and M2 do. Null when the controller doesn't say. Not for the window's own thread.</summary>
     BackKeyMode? BackKeys();
     string? SetShortcuts(bool on);
+    /// <summary>Sets the lights, or puts the rings back when own lights are off.</summary>
+    string? SetLights(LightSettings lights);
     AcerState Acer { get; }
     /// <summary>Turns PredatorSense and its services on or off. Off also turns on what is needed without them.</summary>
     string? SetAcer(bool on);
@@ -93,6 +95,7 @@ public sealed class ExampleMachine : IMachine
     private BackKeyMode _keys;
     public BackKeyMode? BackKeys() => _keys;
     public string? SetShortcuts(bool on) { _keys = on ? BackKeyMode.Shortcuts : BackKeyMode.Buttons; return null; }
+    public string? SetLights(LightSettings lights) { PowerSettings.Lights = lights; return null; }
     public AcerState Acer { get; set; } = AcerState.On;
     public string? SetAcer(bool on) { Acer = on ? AcerState.On : AcerState.Off; return null; }
     public bool StartsWithWindows { get; set; }

@@ -15,9 +15,10 @@ internal static class Settings
             var s = JsonSerializer.Deserialize<PowerSettings>(System.IO.File.ReadAllText(File)) ?? new();
             s.FanPoints = FanCurve.Clean(s.FanPoints);
             s.LeftOut ??= [];
+            s.Lights = LightSettings.Clean(s.Lights);
             if (!Enum.IsDefined(s.Fans)) s.Fans = FanChoice.Automatic;
             // A damaged file must never set something odd.
-            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, StockKeys = s.StockKeys, PauseGames = s.PauseGames, LeftOut = s.LeftOut };
+            return PowerPlan.Allowed(s.Steady, s.Short) && Enum.IsDefined(s.Choice) ? s : new() { StockMode = s.StockMode, StockSteady = s.StockSteady, StockShort = s.StockShort, Fans = s.Fans, FanPoints = s.FanPoints, Shortcuts = s.Shortcuts, StockKeys = s.StockKeys, PauseGames = s.PauseGames, LeftOut = s.LeftOut, Lights = s.Lights };
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new(); }
     }

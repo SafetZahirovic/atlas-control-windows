@@ -262,6 +262,41 @@ public class PanelTests
     }
 
     [Fact]
+    public Task Lights_can_be_chosen_with_a_controller()
+    {
+        var machine = new CountingMachine();
+        return Run(async (view, window) =>
+        {
+            Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name));
+            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(500); }
+            view.Show("Lights");
+            await Settle(100);
+            Assert.DoesNotContain("Rainbow", AllText(view));
+            view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).Focus();
+            view.Press(Pad.A);
+            await Settle(500);
+            Assert.Equal("Lights True Solid #00aaff #00aaff #00aaff 60 10", machine.Asked.Single());
+            Picture(window, "Lights-on");
+            await Press("Red");
+            Assert.Equal("Lights True Solid #ff0000 #ff0000 #00aaff 60 10", machine.Asked[^1]);
+            await Press("Back");
+            await Press("Green");
+            Assert.Equal("Lights True Solid #ff0000 #ff0000 #00ff00 60 10", machine.Asked[^1]);
+            var before = machine.Asked.Count;
+            var slider = view.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(s) == "Rings");
+            slider.Focus();
+            for (var i = 0; i < 4; i++) { view.Press(Pad.Right); await Settle(30); }
+            await Settle(500);
+            Assert.Equal((before + 1, "Lights True Solid #ff0000 #ff0000 #00ff00 80 10"), (machine.Asked.Count, machine.Asked[^1]));
+            await Press("Two colours");
+            Picture(window, "Lights-two");
+            Assert.NotNull(Named("Second"));
+            await Press("Lights off");
+            Assert.DoesNotContain("Brightness", AllText(view));
+        }, machine);
+    }
+
+    [Fact]
     public Task Games_can_be_paused_and_left_out()
     {
         var machine = new CountingMachine();
@@ -306,6 +341,7 @@ public class PanelTests
         public AcerState Acer { get; set; } = AcerState.On;
         public string? SetAcer(bool on) => null;
         public bool StartsWithWindows { get; set; }
+        public string? SetLights(LightSettings l) { Asked.Add($"Lights {l.Enabled} {l.Effect} {l.Left} {l.Right} {l.Logo} {l.Brightness} {l.Speed}"); return _m.SetLights(l); }
         public GameBehind? Game { get => _m.Game; set => _m.Game = value; }
         public void SetPauseGames(bool on) { Asked.Add($"Pause {on}"); _m.SetPauseGames(on); }
         public void SetLeftOut(string game, bool leftOut) { Asked.Add($"Leave out {game} {leftOut}"); _m.SetLeftOut(game, leftOut); }

@@ -529,4 +529,73 @@ public class CoreTests
         Assert.False(Games.IsGuard("steam_api64.dll") || Games.IsGuard("Game.exe"));
         Assert.True(Games.IsOnline(@"D:\steamapps\common\x\CS2.exe"));
     }
+
+    private static byte[] MadeUpLights()
+    {
+        var s = Enumerable.Range(0, RingLights.Length).Select(i => (byte)(i * 7 + 3)).ToArray();
+        s[0] = 2;
+        (s[441], s[442], s[443], s[444]) = (3, 9, 5, 50);
+        return s;
+    }
+
+    // The numbers come from the code of the Linux plugin, where the effects were tried on the device.
+    [Theory]
+    [InlineData(LightEffect.Solid, "01F5DB01E7CEDC26")]
+    [InlineData(LightEffect.Breathing, "0385085B7960A994")]
+    [InlineData(LightEffect.Flash, "1625520F6DD25B72")]
+    [InlineData(LightEffect.Cycle, "7335A0D6449AEC1F")]
+    [InlineData(LightEffect.Wave, "DFC9D913F7492516")]
+    [InlineData(LightEffect.Rainbow, "E5789DE6E8F45337")]
+    [InlineData(LightEffect.Two, "B610ADD884AD4AB4")]
+    [InlineData(LightEffect.Chase, "C16191E2B0B225B9")]
+    [InlineData(LightEffect.Heartbeat, "0F04C659E03E3B3B")]
+    [InlineData(LightEffect.Fire, "BBDC635A4350D36D")]
+    [InlineData(LightEffect.Off, "9AFF2F4B9DE27B7C")]
+    public void Lights_are_the_same_as_on_Linux(LightEffect effect, string hash)
+    {
+        var before = MadeUpLights();
+        var after = RingLights.Edit(before, new() { Effect = effect, EachRing = true, Left = "#12a4ff", Right = "#c03050", Second = "#ff00aa", Speed = 13, Brightness = 70 });
+        Assert.Equal(hash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(after))[..16]);
+        // The writes lead to the same, and stay inside the lights.
+        var copy = (byte[])before.Clone();
+        foreach (var m in RingLights.Changes(before, after))
+        {
+            Assert.Equal((64, 0x0F, 0x3C, 0x21, 1), (m.Length, m[0], m[3], m[4], m[5]));
+            m.AsSpan(9, m[8]).CopyTo(copy.AsSpan((m[6] << 8 | m[7]) - RingLights.Offset));
+        }
+        Assert.Equal(after, copy);
+        Assert.Empty(RingLights.Changes(after, after));
+    }
+
+    [Fact]
+    public void Lights_messages()
+    {
+        Assert.Equal("0F00003C0400024A37", Convert.ToHexString(RingLights.Ask(0, 55), 0, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RingLights.Ask(850, 55));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RingLights.Write(-1, [1]));
+        var r = new byte[64];
+        Convert.FromHexString("1000003C0501024A02AABB").CopyTo(r, 0);
+        Assert.Equal([0xAA, 0xBB], RingLights.Answer(r, 0, 2)!);
+        Assert.Null(RingLights.Answer(r, 1, 2));
+        var odd = MadeUpLights();
+        odd[442] = 8;
+        Assert.Throws<InvalidDataException>(() => RingLights.Edit(odd, new()));
+        var s = new LightSettings { Logo = "#0000ff", LogoBrightness = 50, Speed = 10 };
+        Assert.Equal("A4800232050000" + "00FF0100", Convert.ToHexString(LogoLight.Set(s, 0)));
+        s.Effect = LightEffect.Rainbow;
+        Assert.Equal(2, LogoLight.Set(s, 0x0B)[2]);
+        Assert.Equal((5, 1), (LogoLight.Set(s, 0x10)[2], LogoLight.Set(s, 0x10)[5]));
+        s.Effect = LightEffect.Off;
+        Assert.Equal((1, 0), (LogoLight.Set(s, 0)[2], LogoLight.Set(s, 0)[3]));
+        Assert.True(LogoLight.IsListed(Convert.FromHexString("A101800000000000000000")));
+        Assert.Equal(0x3Bu, LogoLight.Modes(Convert.FromHexString("A3800105013B0000000000")));
+    }
+
+    [Fact]
+    public void Damaged_light_settings_are_repaired()
+    {
+        var s = LightSettings.Clean(new() { Left = "red", Second = null!, Effect = (LightEffect)99, Brightness = 900, Speed = -3 });
+        Assert.Equal(("#00aaff", "#00aaff", "#ff00aa", LightEffect.Solid, 100, 0), (s.Left, s.Right, s.Second, s.Effect, s.Brightness, s.Speed));
+        foreach (var c in new[] { "#ff0000", "#00ff00", "#0000ff", "#ff00aa", "#ffffff" }) { var (h, v) = Rgb.Read(c)!.Value.Place(); Assert.Equal(c, Rgb.Of(h, v).ToString()); }
+    }
 }

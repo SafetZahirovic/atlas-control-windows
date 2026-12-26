@@ -138,7 +138,7 @@ public sealed class PanelView : UserControl
             "Windows" => WindowsTab(),
             "Graphics" => NotYet("Intel graphics", "Frame rate limit, low latency, frame generation and image quality."),
             "Overlay" => NotYet("Performance overlay", "Four levels, like on SteamOS."),
-            _ => NotYet("Lights", "Colours and effects for the rings and the back light.")
+            _ => LightsTab.Build(_machine)
         });
     }
 
@@ -562,8 +562,8 @@ public sealed class PanelView : UserControl
                     ? new Control[] { Ui.Row("Predator button opens only Atlas Control", "PredatorSense stays closed, but keeps running", Ui.Switch(only, on => OnlyAtlasControlAsked?.Invoke(on))) } : [],
                 .. acer == AcerState.PartlyOff ? new Control[] { Ui.Row("Bring all of it back", null, Ui.Button("Turn on", () => AcerAsked?.Invoke(true))) } : []]),
             Ui.Note(acer == AcerState.On
-                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows. You can't change the lights or what the buttons do meanwhile."
-                : "Turn it on again to change the lights or the buttons, or to look for BIOS updates.")
+                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows. You can't change what the buttons do meanwhile."
+                : "Turn it on again to change what the buttons do, or to look for BIOS updates.")
         ];
         return Ui.Stack([Ui.Head("Desktop mode"),
             Ui.CardOf(

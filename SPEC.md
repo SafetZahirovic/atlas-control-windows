@@ -21,7 +21,7 @@ The wish was to replace PredatorSense and also keep the normal Windows 11 experi
 
 > Windows stays as it is. The app needs nothing from PredatorSense, so it also works on a freshly installed Windows without Acer's software. Where PredatorSense is installed, one switch turns it off, and the same switch brings it back. Nothing is removed.
 
-**Decided on 26 December 2026.** Still missing before it replaces everything: lights, what the buttons do, vibration, stick settings, and BIOS and controller updates.
+**Decided on 26 December 2026.** Still missing before it replaces everything: what the buttons do, vibration, stick settings, and BIOS and controller updates.
 
 **More than that:** Turn off all of Acer's services and apps, as WSGM's Full mode does. That gives the fewest conflicts, but there are good reasons not to start there:
 
@@ -194,8 +194,8 @@ This stretches "Windows stays as it is", so nothing is turned off unless the use
 
 | Atlas Control | In Windows | Sure? | When |
 |---|---|---|---|
-| Effects, colours, brightness | **Likely the same.** Controller's working memory over HID (`0502:F901`) | V: colours, I: all effects | 1 |
-| Back light (logo) | **Likely the same** (`0CF2:5130`). Steady colours worked; other effects not measured | V / ? | 1 |
+| Effects, colours, brightness | **The same bytes as on Linux.** Controller's working memory over HID (`0502:F901`) | Built, not tried on the device yet | 1 |
+| Back light (logo) | **The same** (`0CF2:5130`). It is asked which effects it has | Built, not tried on the device yet | 1 |
 | Ambilight | **Different.** Windows screen capture instead of PipeWire. Protected video will be black. Power use unknown | I | 2 |
 
 Acer's own light service can overwrite the colours (**?**).

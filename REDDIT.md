@@ -4,58 +4,47 @@ Not posted. Suggested place: r/AcerPredatorAtlas. Check the subreddit's rules on
 
 ## Title
 
-Would you use a small side panel instead of PredatorSense on Windows? (idea with mockups, nothing built)
+Atlas Control for Windows: a free side panel for the Predator Atlas 8 that can replace PredatorSense (first beta)
 
 ## Post
 
-Hi! I make [Atlas Control](https://github.com/SafetZahirovic/atlas-control), a plugin for the Atlas 8 on Linux. I understand that many of you don't want to switch from Windows to Linux, so I'm wondering if something like it would be useful on Windows.
+Hi! I make [Atlas Control](https://github.com/SafetZahirovic/atlas-control), a plugin for the Atlas 8 on Linux. I understand that many of you don't want to switch from Windows to Linux, so I made a Windows version. The first beta is out.
 
-**This is only an idea. The pictures are mockups, and nothing is built.**
+You press the Predator button, and a panel slides in from the right, over your game or the desktop. It works with the controller or touch. Press again and you're back in the game. In there:
 
-You press the Predator button, and a panel slides in from the right, over your game or the desktop. It works with the built-in controller, an external controller or touch. Press again and you're back in the game. In there:
+- **Power and fans:** modes from 12 to 40 W or your own watts, your own fan curve, and a battery charge limit
+- **Intel graphics:** low latency, frame generation, sharpness, and new drivers
+- **Performance overlay** with four levels, like the one on SteamOS, and an FPS limit
+- **Lights,** which can also follow the colours on the screen
+- **Controls:** M1 and M2 as buttons, keys or shortcuts, plus vibration, sticks and triggers
+- **Desktop mode:** the controller works as a mouse, with a shortcut for the Windows gamepad keyboard
+- **Windows settings:** Wi-Fi, Bluetooth, sound, updates, sleep and more, without leaving the panel
+- **Windows services:** what each one does, how risky it is to turn off, and how much memory it uses
+- **OptiScaler:** add it to a game, and take it out again
 
-- Power modes, fans and battery limit
-- Intel's graphics settings: frame rate limit, low latency, frame generation, sharpness
-- A performance overlay with four levels, like the one on SteamOS
-- Desktop mode: the controller works as a mouse, with M1 + M2 to turn it on or off, and a shortcut for the Windows gamepad keyboard
-- Wi-Fi, Bluetooth, sound and other Windows settings
-- Lights, screen, back buttons and OptiScaler
-- A list of Windows services: what each one does, how risky it is to turn off, and how much memory it uses
+Windows stays as stock as possible. It isn't a launcher, and it uses about 100 MB of RAM on my Atlas. You don't need PredatorSense: you can turn it off in the panel, and on again. "Back to stock" undoes what the app changed.
 
-The goal is to keep Windows as stock as possible, so nothing is turned off unless you do it. PredatorSense would stay installed, so you could always go back.
+**Before you try it:**
 
-I know that PredatorSense and Intel already have overlays, and that Winhanced and WSGM support the Atlas 8 too. I won't make a launcher. This would be just a panel, made to use as little RAM as possible.
+- It's a beta, and so far it has only been tried on my own Atlas 8 (PA08-I51). Power and fans only work on BIOS 1.03 and 1.05.
+- The app isn't signed, so Windows may warn about it.
+- Your own fan speeds need a small Windows service, which asks for administrator rights. At 95 °C the fans always run at full speed.
+- The FPS limit uses RivaTuner Statistics Server. The panel can set it up for you.
+- I haven't tried everything on the device yet, for example pairing Bluetooth, or adding OptiScaler to a real game. The [changelog](https://github.com/SafetZahirovic/atlas-control-windows/blob/main/CHANGELOG.md) has the list.
 
-Before I start, I'd like to know:
+Download and install steps: https://github.com/SafetZahirovic/atlas-control-windows
 
-1. Would you use this? Or is what you have now good enough?
-2. What would you use the most?
-3. What annoys you in PredatorSense today?
+If you try it, I'd like to know what doesn't work, and what you miss from PredatorSense. App settings (Y) can save a test report. Read it before you share it, because it has your model, BIOS and the names of some programs in it.
 
-It would be free and unofficial, not connected to Acer, and made with help from AI (Claude), like the Linux plugin. "No, I don't need it" is a useful answer too.
+It's free, open source and unofficial, not connected to Acer, and made with help from AI (Claude), like the Linux plugin.
 
-## Pictures to attach, in this order
+## Pictures to attach
 
-1. `mockups/01-power-over-game.png`: shows the idea at once
-2. `mockups/12-overlay-levels.png`: the four levels of the performance overlay
-3. `mockups/09-graphics.png`: Intel's graphics settings
-4. `mockups/14-desktop-mode.png`: desktop mode with the keyboard
-5. `mockups/16-windows-settings.png`: Wi-Fi, Bluetooth and sound
-6. `mockups/13-windows-services.png`: services with risk and memory
+Best are photos or screenshots of the real app on your Atlas:
 
-Six are enough. `mockups/08-slide.gif` shows the panel sliding in, if the subreddit allows GIFs. The others are there if somebody asks.
+1. The panel open over a game, on the Power tab
+2. The fan curve, under Power → Fans → Your own curve
+3. The performance overlay in a game
+4. The Lights or Controls tab
 
-## Edit, if the post is already up
-
-**EDIT:** I've added more ideas to the concept. Still only mockups, nothing is built.
-
-- **Performance overlay:** four levels, like on SteamOS, from only FPS to everything.
-- **Intel graphics settings:** frame rate limit, low latency, XeSS frame generation, sharpness and more, with own settings for each game.
-- **Desktop mode:** the controller works as a mouse. M1 + M2 turns it on or off, and a shortcut opens the Windows gamepad keyboard.
-- **Windows settings:** Wi-Fi, Bluetooth, sound and more, without leaving the panel.
-- **Windows services:** what each one does, how risky it is to turn off, and how much memory it uses. Nothing is turned off unless you do it.
-- **External controllers** can control everything too.
-
-I still have to test which of these work on the Atlas. It would still be just a panel, with no launcher, and made to use as little RAM as possible.
-
-Which of these would you use the most? And is there anything you would leave out?
+The pictures in `mockups` are drawings from before the app was built. If you use one, say so in the post.

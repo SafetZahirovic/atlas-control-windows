@@ -19,6 +19,7 @@
 | 5 | Open the panel over a game, in **borderless** and then in **fullscreen** | Slide in over the game, and give the game back when it closes | See if the game minimises, or still reacts to the buttons |
 | 6 | Press **M1 + M2** | Say that desktop mode is on. Again: off | Our most uncertain shortcut |
 | 7 | With desktop mode on: right stick, left stick, RT, LT, A, B | Move, scroll, click, right click, Enter, Escape | See if the speed feels right |
+| 7a | In Xbox mode, leave Xbox or Edge in front, close the panel, turn on desktop mode with M1 + M2 and release both. Repeat 7, then turn desktop mode off. | The pointer moves visibly without opening the panel. It stops responding to the stick when desktop mode is off. | If it fails, check the desktop mode lines in the report for Atlas HID, stick movement and pointer position. |
 | 8 | Press **M1 + RB**, or X in desktop mode | Open Windows' touch keyboard | See if it is the gamepad layout |
 | 9 | Do 3 and 4 with **another controller** | Work the same | |
 | 10 | Sleep and wake, then do 1, 3 and 6 again | Still work | |

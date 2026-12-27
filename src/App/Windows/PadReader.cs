@@ -7,6 +7,7 @@ namespace AtlasControl.Windows;
 internal sealed class PadReader(ButtonListener buttons)
 {
     private readonly DesktopMode _desktop = new();
+    private readonly DesktopNotes _notes = new();
     private readonly Shortcuts[] _shortcuts = [new(), new(), new(), new()];
     private readonly PadState?[] _pads = new PadState?[4];
     private volatile bool _panelOpen, _desktopOn;
@@ -26,6 +27,7 @@ internal sealed class PadReader(ButtonListener buttons)
     private void Run()
     {
         var clock = Stopwatch.StartNew();
+        using var background = new BackgroundPad();
         TimeSpan last = default, look = default, keyboard = default, repeat = default;
         Pad before = 0;
         bool wasOpen = false, wasDesktop = false, typing = false, wait = false;
@@ -37,6 +39,9 @@ internal sealed class PadReader(ButtonListener buttons)
                 // Asking for controllers that aren't there is slow, so that is done every two seconds.
                 var all = now >= look;
                 if (all) look = now + TimeSpan.FromSeconds(2);
+                var needPad = _panelOpen || _desktopOn;
+                if (all || needPad != (wasOpen || wasDesktop))
+                    background.Enable(needPad && Native.XboxMode);
                 for (var i = 0; i < 4; i++)
                 {
                     if (!all && _pads[i] is null) continue;
@@ -51,8 +56,14 @@ internal sealed class PadReader(ButtonListener buttons)
                         OpenPanel?.Invoke();
                     }
                 }
-                _held = _pads.Any(p => p is { } x && x.Buttons != 0);
                 var pad = _pads[_active] ?? default;
+                var direct = background.Latest;
+                // Keep external controllers and independent XInput triggers when XInput works.
+                var useDirect = direct.HasValue && pad.Buttons == 0 && pad.LeftTrigger < .1f && pad.RightTrigger < .1f
+                    && Math.Max(Math.Abs(pad.LeftX), Math.Abs(pad.LeftY)) < .1f
+                    && Math.Max(Math.Abs(pad.RightX), Math.Abs(pad.RightY)) < .1f;
+                if (useDirect) pad = direct.GetValueOrDefault();
+                _held = pad.Buttons != 0 || _pads.Any(p => p is { } x && x.Buttons != 0);
 
                 if (_panelOpen)
                 {
@@ -73,14 +84,21 @@ internal sealed class PadReader(ButtonListener buttons)
                 var desktop = _desktopOn && !_panelOpen;
                 if (desktop)
                 {
+                    if (!wasDesktop) _notes.Start();
                     if (now >= keyboard) { typing = TouchKeyboard.IsOpen(); keyboard = now + TimeSpan.FromMilliseconds(250); }
                     // The normal controller stands still while M1 or M2 is held.
-                    var use = buttons.Held != 0 ? buttons.HeldSticks : typing ? pad with { Buttons = 0 } : pad;
+                    var heldBack = buttons.Held != 0;
+                    var use = heldBack ? buttons.HeldSticks : typing ? pad with { Buttons = 0 } : pad;
                     var step = _desktop.Update(use, (float)(now - last).TotalSeconds);
+                    var source = useDirect ? "Atlas HID" : $"controller {_active + 1}";
+                    _notes.Add(now, use, step, heldBack ? "M1 or M2 held" : $"{source}{(typing ? ", keyboard open" : "")}");
                     Sender.Send(step.X, step.Y, step.Wheel, step.Keys.Where(k => k.Key != DesktopKey.Keyboard));
                     if (step.Keys.Contains(new KeyChange(DesktopKey.Keyboard, true))) KeyboardKey?.Invoke();
                 }
-                else if (wasDesktop) Sender.Send(0, 0, 0, _desktop.Stop().Where(k => k.Key != DesktopKey.Keyboard));
+                else if (wasDesktop)
+                {
+                    Sender.Send(0, 0, 0, _desktop.Stop().Where(k => k.Key != DesktopKey.Keyboard));
+                }
                 wasDesktop = desktop;
                 last = now;
             }

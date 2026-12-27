@@ -46,6 +46,12 @@ internal static class Native
     [DllImport("user32")] public static extern uint GetRawInputDeviceList([Out] RawDeviceItem[]? list, ref uint n, uint size);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint GetRawInputDeviceInfoW(nint device, uint cmd, char[]? data, ref uint size);
     [DllImport("user32")] public static extern bool PostMessageW(nint hwnd, uint msg, nint w, nint l);
+    [StructLayout(LayoutKind.Sequential)] public struct CursorInfo { public int Size, Flags; public nint Shape; public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CursorInfo c);
+    [DllImport("api-ms-win-gaming-experience-l1-1-0.dll")] private static extern int IsGamingFullScreenExperienceActive();
+    /// <summary>If Windows is in Xbox mode. Older versions of Windows don't have it.</summary>
+    public static bool XboxMode { get { try { return IsGamingFullScreenExperienceActive() != 0; } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; } } }
+
     [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32")] private static extern bool BringWindowToTop(nint hwnd);

@@ -2,6 +2,12 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.3
+
+- **Fixed the desktop mode cursor in Xbox mode.** When Windows reports no stick movement, Atlas Control reads the Atlas 8 controller directly. Tested with Steam in front. Press M1 + M2, release both buttons and move the right stick.
+- The panel can use the same controller input in Xbox mode. When reading the controller directly, pressing both triggers together can cancel them out.
+- Also included since the last download (0.1.1) are the Guide button fix for Game Bar and the illustrated documentation.
+
 ## 0.1.2
 
 - **Fixed: the left button (Guide) did nothing without PredatorSense.** It isn't a normal Xbox button in Windows, only Acer's software heard it. While that is turned off, or not installed, Atlas Control opens Game Bar with it, and closes it again.

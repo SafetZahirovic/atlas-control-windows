@@ -21,7 +21,8 @@ public static class Hid
 
     /// <param name="part">Part of the device's path, with the maker and product.</param>
     /// <param name="fits">Gets the usages and lengths, and the version. Returns the length to keep, or 0 for another part of the device.</param>
-    public static (SafeFileHandle Device, int Length) Open(string part, Func<ushort[], ushort, int> fits, bool overlapped)
+    /// <param name="readOnly">Request only read access for input reports.</param>
+    public static (SafeFileHandle Device, int Length) Open(string part, Func<ushort[], ushort, int> fits, bool overlapped, bool readOnly = false)
     {
         HidD_GetHidGuid(out var hid);
         var set = SetupDiGetClassDevsW(ref hid, 0, 0, 0x12);
@@ -52,7 +53,7 @@ public static class Hid
                 // Size (two words), maker, product, version
                 var length = fits(caps, about[4]);
                 if (length == 0) continue;
-                var device = CreateFileW(path, 0xC0000000, 3, 0, 3, overlapped ? 0x40000000u : 0, 0);
+                var device = CreateFileW(path, readOnly ? 0x80000000u : 0xC0000000u, 3, 0, 3, overlapped ? 0x40000000u : 0, 0);
                 if (device.IsInvalid) throw new Win32Exception();
                 return (device, length);
             }

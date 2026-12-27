@@ -48,6 +48,11 @@ internal static class Native
     [DllImport("user32")] public static extern bool PostMessageW(nint hwnd, uint msg, nint w, nint l);
     [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32")] private static extern bool BringWindowToTop(nint hwnd);
+    [DllImport("user32")] private static extern bool AttachThreadInput(uint from, uint to, bool on);
+    [DllImport("user32")] private static extern bool IsHungAppWindow(nint hwnd);
+    [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint hwnd, [Out] char[] name, int size);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [DllImport("user32")] public static extern bool GetWindowRect(nint hwnd, out Rect r);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
@@ -57,6 +62,23 @@ internal static class Native
     [DllImport("user32")] public static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32")] public static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [DllImport("user32")] public static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
+    /// <summary>While the taskbar is the active window, Windows shows it above every other one.</summary>
+    public static bool IsTaskbar(nint hwnd)
+    {
+        var name = new char[64];
+        return new string(name, 0, GetClassNameW(hwnd, name, name.Length)) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+    }
+
+    /// <summary>For when the usual way is refused. To call on the thread of the window.</summary>
+    public static void TakeOver(nint window)
+    {
+        var front = GetForegroundWindow();
+        if (front == 0 || IsHungAppWindow(front)) return;
+        var (mine, other) = (GetCurrentThreadId(), GetWindowThreadProcessId(front, out _));
+        if (other == mine || !AttachThreadInput(mine, other, true)) return;
+        try { BringWindowToTop(window); SetForegroundWindow(window); }
+        finally { AttachThreadInput(mine, other, false); }
+    }
     /// <summary>Clicks go through this window, and it never comes to the front.</summary>
     public static void LetThrough(nint hwnd) => SetWindowLongPtrW(hwnd, -20, GetWindowLongPtrW(hwnd, -20) | 0x08000000 | 0x20 | 0x80);
     [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int state);

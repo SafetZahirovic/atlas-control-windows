@@ -20,6 +20,8 @@ public sealed class Controller(IMachine machine, Action exit)
     private nint _before;
     private bool _open, _moving;
     private long _lastToggle = -1000;
+    // Windows can bring the taskbar back at any time, for example when it loses the focus.
+    private readonly DispatcherTimer _taskbar = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
     public IMachine Machine => machine;
     public Window? Window => _window;
@@ -60,6 +62,11 @@ public sealed class Controller(IMachine machine, Action exit)
         _window.Closing += (_, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Close(); } };
 
         if (!OperatingSystem.IsWindows()) return;
+        Taskbar.Back();
+        _taskbar.Tick += (_, _) => TaskbarAway();
+        // Also when the app is closed from the panel.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Taskbar.Back();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => Taskbar.Back();
         machine.KeepPower();
         _overlay.Apply();
         if (Environment.GetCommandLineArgs() is [.., "--overlay-bench", var file]) _ = OverlayBench.Run(machine, _overlay, file);
@@ -236,7 +243,7 @@ public sealed class Controller(IMachine machine, Action exit)
         Preview();
         Log.Add($"Panel shown after {clock.ElapsedMilliseconds} ms");
         CountFrames(window);
-        if (OperatingSystem.IsWindows()) _ = TakeFocus();
+        if (OperatingSystem.IsWindows()) { TaskbarAway(); _taskbar.Start(); _ = TakeFocus(); }
     }
 
     private void Place(Window window)
@@ -251,6 +258,8 @@ public sealed class Controller(IMachine machine, Action exit)
         window.Height = screen.Bounds.Height / screen.Scaling;
     }
 
+    private void TaskbarAway() { if (_window?.TryGetPlatformHandle()?.Handle is { } me && Native.GetWindowRect(me, out var r)) Taskbar.Away(r); }
+
     private async Task TakeFocus()
     {
         if (_window?.TryGetPlatformHandle()?.Handle is not { } me) return;
@@ -258,8 +267,9 @@ public sealed class Controller(IMachine machine, Action exit)
         for (var tries = 0; _open && !_moving; tries++)
         {
             if (Native.GetForegroundWindow() == me) { Log.Add($"Panel has the focus after {clock.ElapsedMilliseconds} ms, {tries} tries"); await Pause(); return; }
-            if (tries == 4) { Log.Add($"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"); return; }
-            _buttons.BringToFront(me);
+            if (tries == 8) { Log.Add($"Panel did NOT get the focus. In front: {Native.ProcessName(Native.GetForegroundWindow())}"); return; }
+            // The taskbar doesn't let go the usual way, and would cover the panel.
+            if (tries >= 2 || Native.IsTaskbar(Native.GetForegroundWindow())) Native.TakeOver(me); else _buttons.BringToFront(me);
             await Task.Delay(60);
         }
     }
@@ -298,8 +308,11 @@ public sealed class Controller(IMachine machine, Action exit)
         machine.GameGoesOn();
         var mine = OperatingSystem.IsWindows() && _window!.TryGetPlatformHandle()?.Handle == Native.GetForegroundWindow();
         // Give the focus back only if the user has not gone somewhere else.
-        if (mine && _before != 0) Native.SetForegroundWindow(_before);
+        // Not to the taskbar: it stays on the screen as long as it is the active one.
+        if (mine && _before != 0 && !Native.IsTaskbar(_before)) Native.SetForegroundWindow(_before);
         _window!.Hide();
+        _taskbar.Stop();
+        if (OperatingSystem.IsWindows()) Taskbar.Back();
         _open = _moving = false;
         if (OperatingSystem.IsWindows()) DispatcherTimer.RunOnce(() => Log.Add($"Panel closed. In front: {Native.ProcessName(Native.GetForegroundWindow())}"), TimeSpan.FromMilliseconds(150));
     }

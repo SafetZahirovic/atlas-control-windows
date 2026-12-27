@@ -2,6 +2,11 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.1
+
+- **Fixed: the taskbar covered the bottom of the panel** when it was on the screen as the panel opened. Windows keeps a tablet's taskbar above all other windows, so it now goes away while the panel is open, and comes back after.
+- The download now has the license in it (BSD 3-Clause).
+
 ## 0.1.0
 
 The first version, for the **Acer Predator Atlas 8 (PA08-I51)** with Windows 11. It is tried on one Atlas.

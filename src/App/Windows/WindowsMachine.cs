@@ -52,7 +52,7 @@ internal sealed partial class WindowsMachine : IMachine
         }, null, 0, Timeout.Infinite);
         _blowing = new Timer(_ =>
         {
-            try { _fans.Tell(FanCurve.Points(PowerSettings.Fans, PowerSettings.FanPoints)); } catch (Exception e) { Log.Add($"Fans: {e.Message}"); }
+            try { _fans.Tell(_fansFree ? null : FanCurve.Points(PowerSettings.Fans, PowerSettings.FanPoints, PowerSettings.Active)); } catch (Exception e) { Log.Add($"Fans: {e.Message}"); }
             _blowing?.Change(1000, Timeout.Infinite);
         }, null, 0, Timeout.Infinite);
     }
@@ -256,15 +256,18 @@ internal sealed partial class WindowsMachine : IMachine
     public bool FanControlIsOld => FanService.IsOld;
     public FanStatus? Fans => _fans.Status;
 
+    /// <summary>While the service is changed, nothing may ask it for a speed.</summary>
+    private volatile bool _fansFree;
+
     public string? SetFanControl(bool on)
     {
         if (NotAllowed is { } not) return not;
         // The service must be free to go
-        var before = PowerSettings.Fans;
-        PowerSettings.Fans = FanChoice.Automatic;
+        _fansFree = true;
         _fans.Tell(null);
-        var wrong = FanService.Ask(on);
-        if (on || wrong is not null) PowerSettings.Fans = before;
+        string? wrong;
+        try { wrong = FanService.Ask(on); } finally { _fansFree = false; }
+        if (!on && wrong is null) PowerSettings.Fans = FanChoice.Automatic;
         Settings.Save(PowerSettings);
         return wrong;
     }
@@ -274,7 +277,7 @@ internal sealed partial class WindowsMachine : IMachine
         (PowerSettings.Fans, PowerSettings.FanPoints) = (choice, FanCurve.Clean(own));
         Settings.Save(PowerSettings);
         _fans.Afresh();
-        Log.Add($"Fans chosen: {choice} {string.Join("/", FanCurve.Points(choice, own) ?? [])}");
+        Log.Add($"Fans chosen: {choice} {string.Join("/", FanCurve.Points(choice, own, PowerSettings.Active) ?? [])}");
     }
 
     public void ReleasePower()
@@ -634,6 +637,12 @@ internal sealed partial class WindowsMachine : IMachine
     {
         using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
         // The service must be free to go.
+        _fansFree = true;
+        try { return AllBack(me.User!.Value); } finally { _fansFree = false; }
+    }
+
+    private string? AllBack(string user)
+    {
         PowerSettings.Fans = FanChoice.Automatic;
         _fans.Tell(null);
         List<string> admin = [];
@@ -652,7 +661,7 @@ internal sealed partial class WindowsMachine : IMachine
         {
             SetFpsLimit(0);
             if (PowerSettings.LimiterIsOurs) Rtss.CloseIfFree();
-            if (Administrator.Ask(["--stock", me.User!.Value, .. admin], code => $"Some of it could not be put back ({code})") is { } w) return w;
+            if (Administrator.Ask(["--stock", user, .. admin], code => $"Some of it could not be put back ({code})") is { } w) return w;
         }
         if (PowerSettings.BoostBefore is not null) Note(SetCpuBoost(true));
         if (PowerSettings.HibernateBefore is { } h) { Note(PowerPlans.SetHibernate(h)); PowerSettings.HibernateBefore = null; }

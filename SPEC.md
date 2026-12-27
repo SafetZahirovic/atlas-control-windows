@@ -82,8 +82,8 @@ When: **1** = first version, **2** = later, **3** = maybe, **–** = no.
 |---|---|---|---|
 | Power modes, 12 to 40 W | **Likely the same.** Power controller over HID (`1025:174B`). Windows measurements accept 8 to 40 W steady and up to 65 W short. Custom limits use the firmware's Manual mode | V | 1 |
 | Limits that hold | **Different.** Intel's power service lowered the limit from 40 to 35 W under load. WSGM works around this. We would first only show the real power use | V | 1: show, 2: fix |
-| Fans: automatic, quiet, balance | **Different.** The firmware's own fan setting follows the power mode. Ours are separate | V | Built: Automatic, Quiet, Cool |
-| Own fan curve | **Different, and easier than on Linux:** through Windows' WMI, no driver of our own. Needs administrator rights. Must be sent again every second, and the firmware did not step in at 95 °C in their test, so our own protection must be solid | V | Built, not tried yet |
+| Fans: automatic, quiet, balance | **Different.** The firmware's own fan setting follows the power mode. Ours are separate | V | Built, with the same choices as Linux. Quiet and Balance are curves measured on the Atlas |
+| Own fan curve | **Different, and easier than on Linux:** through Windows' WMI, no driver of our own. Needs administrator rights. Must be sent again every second, and the firmware did not step in at 95 °C in their test, so our own protection must be solid | V | Built, the same nine temperatures as Linux |
 | CPU boost on, capped, off | **Different.** Windows power plan settings. The three levels need new measurements | I | 2 |
 | Battery charge limit, 60 to 95 % | **Likely the same**, same command. Writing is measured; that charging really stops there is not | V / ? | 1 |
 | Temperatures and power use | **Different.** Fan speeds and CPU temperature come from the power controller, without administrator rights or a driver. Other values may need the PawnIO driver | V | 1 |

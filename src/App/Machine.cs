@@ -169,7 +169,7 @@ public sealed class ExampleMachine : IMachine
     public void SetFans(FanChoice choice, int[] own)
     {
         (PowerSettings.Fans, PowerSettings.FanPoints) = (choice, own);
-        Fans = FanCurve.Points(choice, own) is { } p ? new(true, FanProblem.None, 61, (int)FanCurve.Speed(p, 61)) : null;
+        Fans = FanCurve.Points(choice, own, PowerSettings.Active) is { } p ? new(true, FanProblem.None, 61, (int)FanCurve.Speed(p, 61)) : null;
     }
     private BackKeyMode _keys;
     public BackKeyMode? BackKeys() => _keys;

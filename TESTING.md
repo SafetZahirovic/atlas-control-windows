@@ -23,9 +23,9 @@
 | 9 | Do 3 and 4 with **another controller** | Work the same | |
 | 10 | Sleep and wake, then do 1, 3 and 6 again | Still work | |
 | 11 | Under **Power**, choose each mode, then **Custom** with your own watts. Play something heavy | **They may use** shows the new watts. **CPU and graphics use now** stays near them after a minute | Are the fans louder than before? The device uses the fans of its Manual mode with these |
-| 12 | Under **Power → Fans**, choose **Turn on**, then **Cool**, then **Automatic** | The fans get faster within 10 seconds, and go back | Does a game stutter while the fans are not on Automatic? |
-| 13 | With **Cool** on, end Atlas Control in Task Manager | The fans go back within seconds | |
-| 14 | With **Cool** on, sleep and wake | Automatic while it sleeps, **Cool** again after | |
+| 12 | Under **Power → Fans**, choose **Turn on**, then **Balance (fastest)**, then **Automatic** | The fans get faster within 10 seconds, and quieter again (not in Turbo, which uses Balance) | Does a game stutter while the fans are not on Automatic? |
+| 13 | With **Balance (fastest)** on, end Atlas Control in Task Manager | The fans go back within seconds | |
+| 14 | With **Balance (fastest)** on, sleep and wake | Automatic while it sleeps, **Cool** again after | |
 | 15 | Change the **charge limit**, then set it back | Show the new limit, also after closing the panel | |
 | 16 | Turn on **Controls → PredatorSense → Use Atlas Control without it**, then do 1, 3, 6, 11 and 12 again | All work, and the normal controller too | Do the lights stay? |
 | 17 | Restart | The app is there, and the power mode, charge limit, M1 and M2 are as before | |
@@ -63,25 +63,27 @@ The modes are those of the Linux version: 12, 15, 20, 25 and 30 W (40 W while ch
 Until you choose **Turn on**, nothing here changes. Then Windows asks for administrator rights, and the app adds:
 
 - `C:\Program Files\AtlasControl\AtlasControl.Fans.exe`, and a Windows service, **Atlas Control fans**, that starts it. It isn't a driver.
-- The service runs only while you use Quiet, Cool or your own speeds. Without that it stops after 20 seconds.
+- The service runs only while you use own fan speeds. Without that it stops after 20 seconds.
 - It uses the same functions of the firmware as PredatorSense, and only two of them: automatic or manual, and the speed.
 
-| | Up to 50 °C | 65 °C | 80 °C | 90 °C | 95 °C |
-|---|---|---|---|---|---|
-| Quiet | 25 % | 40 % | 70 % | 100 % | 100 % |
-| Cool | 55 % | 75 % | 95 % | 100 % | 100 % |
-| Own, at the start | 35 % | 50 % | 75 % | 100 % | 100 % |
-| The least you can choose | 20 % | 20 % | 30 % | 80 % | 100 % |
+| | Up to 30 °C | 40 °C | 50 °C | 60 °C | 70 °C | 80 °C | 90 °C | 95 °C |
+|---|---|---|---|---|---|---|---|---|
+| Quiet | 15 % | 15 % | 30 % | 50 % | 63 % | 64 % | 80 % | 100 % |
+| Balance (fastest) | 15 % | 20 % | 40 % | 65 % | 79 % | 80 % | 90 % | 100 % |
+| Own, at the start | 30 % | 30 % | 35 % | 45 % | 60 % | 75 % | 100 % | 100 % |
+| The least you can choose | 15 % | 15 % | 15 % | 15 % | 25 % | 30 % | 80 % | 100 % |
+
+**Automatic** is the same as in Linux: Quiet in every power mode, except Turbo, which uses Balance. Without a power mode chosen here, the device decides. Quiet and Balance follow what the device's own modes do under load. When it is cool, the device stops its fans, and here they turn slowly.
 
 For your own curve, drag a point, or choose it with A, move it with up and down, and press A again.
 
 The device decides again:
 
-- when you choose Automatic, or close the app
+- when you close the app, or choose Automatic without a power mode
 - within 5 seconds when the app stops answering
 - before sleep, when the screen goes off, and when Windows shuts down
 - when the temperature can't be read, or both fans stand still
-- when another program, like PredatorSense, chooses something else
+- when another program, like PredatorSense, chooses something else. Fans that something left on manual before, like Linux, are put back to automatic first, and then taken over
 - after a crash of the service itself: Windows starts it again, and it first gives the fans back
 
 **App settings (Y) → Fan control → Remove** deletes the service and its file.

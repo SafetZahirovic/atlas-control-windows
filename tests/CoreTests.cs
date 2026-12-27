@@ -682,21 +682,27 @@ public class CoreTests
     [Fact]
     public void Fan_curve_is_never_too_low()
     {
-        Assert.Equal([20, 20, 30, 80], FanCurve.Clean([0, 0, 0, 0]));
-        Assert.Equal([60, 60, 60, 80], FanCurve.Clean([60, 10, 10, 10]));
+        Assert.Equal(FanCurve.Least, FanCurve.Clean(new int[9]));
+        Assert.Equal([60, 60, 60, 60, 60, 60, 60, 60, 80], FanCurve.Clean([60, 10, 10, 10, 10, 10, 10, 10, 10]));
         Assert.Equal(FanCurve.Default, FanCurve.Clean([1, 2]));
-        foreach (var c in Enum.GetValues<FanChoice>().Skip(1))
+        // The older curve with four points is carried over, the same way as in Linux.
+        Assert.Equal([35, 35, 35, 35, 35, 45, 58, 75, 100], FanCurve.Clean([35, 50, 75, 100]));
+        foreach (var p in new[] { FanCurve.Quiet, FanCurve.Balance, FanCurve.Default, FanCurve.Least })
         {
-            var p = FanCurve.Points(c, FanCurve.Least)!;
-            Assert.Equal(p, FanCurve.Clean(p));
             Assert.Equal(100, FanCurve.Speed(p, 95));
-            for (var t = 20; t < 110; t++) Assert.True(FanCurve.Speed(p, t + 1) >= FanCurve.Speed(p, t));
+            for (var t = 5; t < 110; t++) Assert.True(FanCurve.Speed(p, t + 1) >= FanCurve.Speed(p, t));
         }
-        Assert.Equal(27.5, FanCurve.Speed([20, 35, 50, 80], 57.5));
+        // Automatic: quiet, except in Turbo. Without a power mode the device decides.
+        Assert.Equal([FanCurve.Quiet, FanCurve.Quiet, FanCurve.Balance, null], new[] { PowerChoice.Quiet, PowerChoice.Custom, PowerChoice.Turbo, PowerChoice.None }.Select(m => FanCurve.Points(FanChoice.Automatic, [], m)));
+        Assert.Equal(25, FanCurve.Speed([15, 15, 15, 15, 20, 30, 50, 80, 100], 55));
         // From another program: nonsense is refused, and too low is raised
-        Assert.Null(FanTalk.Read([1, 200, 0, 0, 0]));
-        Assert.Null(FanTalk.Read([7, 50, 50, 50, 90]));
-        Assert.Equal([20, 20, 30, 80], FanTalk.Read([2, 0, 0, 0, 0])!.Value.Points);
+        Assert.Null(FanTalk.Read([3, 200, 0, 0, 0, 0, 0, 0, 0, 0]));
+        Assert.Null(FanTalk.Read([1, 50, 50, 50, 50, 50, 50, 50, 50, 90]));
+        Assert.Null(FanTalk.Read([1, 35, 50, 75, 100]));
+        var asked = FanTalk.Read(FanTalk.Request(FanCurve.Default, true))!.Value;
+        Assert.Equal(FanCurve.Default, asked.Points);
+        Assert.True(asked.Afresh);
+        foreach (var x in new[] { true, false }) { var y = new FanStatus(true, FanProblem.None, 61, 70, x); Assert.Equal(y, FanTalk.Status(FanTalk.Answer(y))); }
         var s = new FanStatus(true, FanProblem.LeftStandsStill, 61, 70);
         Assert.Equal(s, FanTalk.Status(FanTalk.Answer(s)));
     }
@@ -721,7 +727,7 @@ public class CoreTests
         public readonly FanHold Hold;
         public bool Marked;
         public double Now;
-        public int[] Points = [35, 50, 75, 100];
+        public int[] Points = [35, 35, 35, 35, 35, 45, 58, 75, 100];
         public FanRun() => Hold = new(Fans, m => Marked = m, _ => { });
         public void Go(int seconds, bool talking = true, bool afresh = false)
         {
@@ -748,6 +754,19 @@ public class CoreTests
         r.Hold.Stop();
         r.Go(20, false);
         Assert.Equal(writes, r.Fans.Writes);
+    }
+
+    [Fact]
+    public void Fans_get_quiet_sooner_on_a_cool_device()
+    {
+        int Seconds(double cold) { var f = new FanSmooth(); for (var i = 0; i < 60; i++) f.Next(FanCurve.Default, 88, 1); var n = 0; while (f.Next(FanCurve.Default, cold, 1) > FanCurve.Speed(FanCurve.Default, cold) + 4) n++; return n; }
+        // The same numbers as the Linux tool gives
+        Assert.Equal((12, 30), (Seconds(45), Seconds(60)));
+        var s = new FanSmooth();
+        for (var i = 0; i < 60; i++) s.Next(FanCurve.Default, 88, 1);
+        Assert.False(s.Slowing);
+        s.Next(FanCurve.Default, 45, 1);
+        Assert.True(s.Slowing);
     }
 
     [Fact]
@@ -785,7 +804,23 @@ public class CoreTests
     public void Fans_leave_another_program_alone()
     {
         var r = new FanRun();
+        // Left on manual by something that is gone: back to automatic first, and then ours
         r.Fans.Now = (3, 3);
+        r.Go(1);
+        Assert.Equal(((1, 1), false), (r.Fans.Now, r.Hold.Holding));
+        r.Go(6);
+        Assert.Equal(((3, 3), true, FanProblem.None), (r.Fans.Now, r.Hold.Holding, r.Hold.Status.Problem));
+        // Another program that says manual again uses them, and keeps them.
+        r = new();
+        r.Fans.Now = (3, 3);
+        r.Go(2);
+        r.Fans.Now = (3, 3);
+        var before = r.Fans.Writes;
+        r.Go(100);
+        Assert.Equal((before, FanProblem.OtherProgram), (r.Fans.Writes, r.Hold.Status.Problem));
+        // Full speed is never a leftover
+        r = new();
+        r.Fans.Now = (2, 2);
         r.Go(100);
         Assert.Equal((0, FanProblem.OtherProgram), (r.Fans.Writes, r.Hold.Status.Problem));
         r = new();

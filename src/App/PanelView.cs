@@ -193,13 +193,14 @@ public sealed class PanelView : UserControl
             }
             if (point is not null)
             {
-                if (point.Held) { if (d is Pad.Up or Pad.Down) point.Step(d == Pad.Up ? 5 : -5); return; }
+                if (point.Held) { if (d is Pad.Up or Pad.Down) point.Step(d == Pad.Up ? 1 : -1); return; }
                 if (d is Pad.Left or Pad.Right) { if (point.Next(d == Pad.Left ? -1 : 1) is { } beside) Focus(beside); return; }
                 // Up and down leave the curve.
                 items.RemoveAll(point.Beside);
                 now = items.IndexOf(point);
             }
-            var next = Moves.Next(items.Select(BoxOf).ToList(), now, d);
+            // The curve is as wide as the card, so nothing beside its point is skipped.
+            var next = Moves.Next(items.Select(c => c == point ? BoxOf(point) with { X = BoxOf(point.Curve).X, Width = point.Curve.Bounds.Width } : BoxOf(c)).ToList(), now, d);
             if (next >= 0) Focus(items[next]);
             // Nothing further up or down: scroll, so text at the end can be read too.
             if (next == now && !_menu.IsVisible && d is Pad.Up or Pad.Down) _scroll.Offset += new Vector(0, d == Pad.Up ? -80 : 80);
@@ -484,16 +485,17 @@ public sealed class PanelView : UserControl
             Ui.CardOf(Ui.GoRow("Fans", "The device decides. Own speeds need a setup", () =>
             {
                 _refresh = null;
-                SetPage(() => Show("Power"), Ui.Stack(PageHead("Own fan speeds", "Quiet, cool, or a curve of your own"),
+                SetPage(() => Show("Power"), Ui.Stack(PageHead("Own fan speeds", "The same choices as in Linux"),
                     Ui.CardOf(Ui.Row("Fan control", "Windows asks for administrator rights", Ui.Button("Turn on", () => FanControlAsked?.Invoke(true)))),
                     Ui.Note("Adds a small Windows service. It runs only while you use own speeds, and changes nothing but the speed of the two fans. At 95 °C they always run at full speed. If the app closes or stops working, the device takes over again.")));
             }))
         ];
+        var old = _machine.FanControlIsOld;
         var saved = _machine.PowerSettings;
         var (choice, points) = (saved.Fans, FanCurve.Clean(saved.FanPoints));
         var wrong = Ui.Note("");
         wrong.Foreground = Ui.Warn;
-        (FanChoice Choice, string Name)[] choices = [(FanChoice.Automatic, "Automatic"), (FanChoice.Quiet, "Quiet"), (FanChoice.Cool, "Cool"), (FanChoice.Own, "Your own curve")];
+        (FanChoice Choice, string Name)[] choices = [(FanChoice.Automatic, "Automatic"), (FanChoice.Quiet, "Quiet"), (FanChoice.Balance, "Balance (fastest)"), (FanChoice.Own, "Your own curve")];
         Drop pick = null!;
         Grid row = null!;
         // Moving a point becomes one change, half a second after the last step.
@@ -513,8 +515,9 @@ public sealed class PanelView : UserControl
             later.Start();
             Fill();
         }, text => about.Text = text ?? Always);
-        own = new StackPanel { Children = { curve, about } };
-        pick = new Drop("Fans", [.. choices.Select(c => ((int)c.Choice, c.Name))], 0, "", c => Choose((FanChoice)c), Always);
+        var reset = Ui.Row("Reset the curve", "Back to the speeds it starts with", Ui.Button("Reset", () => { points = [.. FanCurve.Default]; Choose(FanChoice.Own); }));
+        own = new StackPanel { Children = { curve, about, reset } };
+        pick = new Drop("Fans", [.. choices.Select(c => ((int)c.Choice, c.Name))], 0, "", c => Choose((FanChoice)c), "Automatic is quiet in every power mode, except Turbo: that uses Balance.");
         row = Ui.Row("Fans", "", pick);
         later.Tick += (_, _) => { later.Stop(); Choose(FanChoice.Own); };
         void Choose(FanChoice wanted)
@@ -531,8 +534,10 @@ public sealed class PanelView : UserControl
             own.IsVisible = choice == FanChoice.Own;
             curve.Set(points);
             var s = _machine.Fans;
-            Ui.SubOf(row).Text = choice == FanChoice.Automatic ? "The device decides" : s is { Holding: true } h ? $"{h.Percent} % at {h.Degrees} °C" : s?.Problem is null or FanProblem.None ? "Starting" : "The device decides";
-            var why = choice == FanChoice.Automatic ? null : s?.Problem switch
+            // Without a power mode from here, automatic means the device itself.
+            var device = FanCurve.Points(choice, points, saved.Active) is null;
+            Ui.SubOf(row).Text = device ? "The device decides" : old ? "Needs the update first" : s is { Holding: true } h ? $"{h.Percent} % at {h.Degrees} °C{(h.Slowing ? ", slowing down" : "")}" : s?.Problem is null or FanProblem.None ? "Starting" : "The device decides";
+            var why = device ? null : s?.Problem switch
             {
                 FanProblem.OtherProgram => "Another program changed the fans, so they are left alone. Set them to automatic in PredatorSense, then choose again.",
                 FanProblem.NoTemperature => "The temperature can't be read, so the device decides.",
@@ -549,7 +554,6 @@ public sealed class PanelView : UserControl
         Fill();
         var others = _refresh;
         _refresh = () => { others?.Invoke(); Fill(); };
-        var old = _machine.FanControlIsOld;
         var fans = new StackPanel { Children = { row, own } };
         return
         [

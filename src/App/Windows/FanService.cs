@@ -120,7 +120,8 @@ internal sealed class FanService
             {
                 if (_pipe is null)
                 {
-                    if (!IsInstalled) { Status = null; return; }
+                    // An older service doesn't know nine points. The panel offers the update.
+                    if (!IsInstalled || IsOld) { Status = null; return; }
                     var pipe = new NamedPipeClientStream(".", FanTalk.Pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
                     try { pipe.Connect(200); }
                     catch (Exception e) when (e is TimeoutException or IOException) { pipe.Dispose(); Start(); return; }

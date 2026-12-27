@@ -1,8 +1,25 @@
-# Atlas Control for Windows (early)
+# Atlas Control for Windows
 
-**There is a test build for the Predator Atlas 8. It has the panel, the shortcuts, desktop mode, the same power modes and watt limits as the Linux version, own fan speeds, and the charge limit. The pictures are mockups, and most of what they show is not built yet.**
+A small panel for the **Acer Predator Atlas 8 (PA08-I51)** in Windows 11: power, fans, screen, graphics, lights, buttons and Windows' own settings. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is. It replaces PredatorSense: you can turn that off, and on a freshly installed Windows you don't need it.
 
-A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predator button, and it slides in from the right, over your game or the desktop. Windows stays as it is. The goal is to replace PredatorSense: you can turn it off, and on a freshly installed Windows you don't need it.
+**[Download the latest version](https://github.com/SafetZahirovic/atlas-control-windows/releases/latest)** · [Changelog](CHANGELOG.md)
+
+> [!NOTE]
+> **This is a beta.** Until version 1.0, things can still change or break. It is tried on one Atlas 8.
+
+## Install
+
+1. Download the zip from the [latest release](https://github.com/SafetZahirovic/atlas-control-windows/releases/latest), and unpack all of it into a folder where it can stay.
+2. Start `AtlasControl.exe`. The app isn't signed, so Windows may warn about it.
+3. Press the Predator button. If PredatorSense opens too, the panel can turn that off: see [Only one panel](TESTING.md#only-one-panel).
+
+Own fan speeds ask for administrator rights once, when you turn them on. To update, close the app, and unpack the new version over the old one. Then the panel may show **Update for fan control**.
+
+To remove it, choose **Back to stock** in the app settings (Y) first. That puts back what the app changed. Then delete the folder.
+
+## Pictures
+
+These are drawings from before the app was built. The app looks much like them, but not in every detail.
 
 ![The panel slides in from the right over a game](mockups/08-slide.gif)
 
@@ -28,14 +45,14 @@ A small panel for the **Acer Predator Atlas 8** in Windows 11. Press the Predato
 
 All numbers in the pictures are examples.
 
-- **[First test](TESTING.md):** what the test build does, and what to try on an Atlas 8
-- **[The plan](SPEC.md):** what is possible, what is not known yet, and how it could be built
+- **[Try it](TESTING.md):** what everything does, and what to try on an Atlas 8
+- **[The plan](SPEC.md):** what is possible, what is not known yet, and how it is built
 - **[Windows services](SERVICES.md):** which ones can be turned off, and how much it helps
-- **[Atlas Control for Linux](https://github.com/SafetZahirovic/atlas-control):** the plugin this idea comes from, which does exist
+- **[Atlas Control for Linux](https://github.com/SafetZahirovic/atlas-control):** the plugin this comes from
 
 ## Build it
 
-With the .NET 10 SDK: `dotnet test tests`, then `dotnet run --project src/App`. On a Mac or Linux it shows the panel with made-up values. GitHub builds the Windows download after every change, under Actions → Build.
+With the .NET 10 SDK: `dotnet test tests`, then `dotnet run --project src/App`. On a Mac or Linux it shows the panel with made-up values. GitHub builds the Windows download after every change, under Actions → Build. A pushed tag like `v0.1.0` makes a release, with what [CHANGELOG.md](CHANGELOG.md) says about that version.
 
 ## Make the pictures again
 

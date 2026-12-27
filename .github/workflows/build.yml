@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: [src/**, tests/**, .github/**, Directory.Build.props, THIRD_PARTY_NOTICES.md, TESTING.md]
   workflow_dispatch:
+  # A release runs the same checks
+  workflow_call:
 permissions:
   contents: read
 # Side by side, so it takes less time. Each part has its own computer.

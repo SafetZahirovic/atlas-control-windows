@@ -1,0 +1,61 @@
+# Publishes a release when a version tag is pushed, for example v0.1.0.
+# What is new comes from that version's section in CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$tag" == "$version" ]]; then
+            echo "::error::Tag is $GITHUB_REF_NAME, Directory.Build.props says $version"
+            exit 1
+          fi
+      - name: Read what is new from CHANGELOG.md
+        run: ./release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: notes
+          path: notes.md
+
+  # The download, with every test and check
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: [notes, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: AtlasControl-windows
+          path: AtlasControl
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: notes
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          zip="atlas-control-windows-${GITHUB_REF_NAME#v}.zip"
+          zip -qr "$zip" AtlasControl
+          gh release create "$GITHUB_REF_NAME" "$zip" \
+            --verify-tag --latest --title "atlas-control-windows: $GITHUB_REF_NAME" --notes-file notes.md --generate-notes

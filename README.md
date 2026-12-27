@@ -60,4 +60,4 @@ Set `CHROME` to a Chrome, Edge or Chromium program, then run `mockups/source/ren
 
 ## Good to know
 
-This is an unofficial project, not affiliated with or endorsed by Acer. It uses work by others: see [the list](THIRD_PARTY_NOTICES.md). Made with help from AI ([Claude](https://claude.com/claude-code)).
+This is an unofficial project, not affiliated with or endorsed by Acer. It has the [BSD 3-Clause license](LICENSE), and uses work by others: see [the list](THIRD_PARTY_NOTICES.md). Made with help from AI ([Claude](https://claude.com/claude-code)).

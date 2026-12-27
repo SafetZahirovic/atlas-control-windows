@@ -55,7 +55,7 @@ jobs:
           $n = "$HOME/.nuget/packages"
           Copy-Item "$n/avalonia.angle.windows.natives/*/LICENSE" out/AtlasControl/licenses/ANGLE.txt
           Copy-Item "$n/skiasharp.nativeassets.win32/*/THIRD-PARTY-NOTICES.txt" out/AtlasControl/licenses/SkiaSharp.txt
-          Copy-Item THIRD_PARTY_NOTICES.md, TESTING.md out/AtlasControl
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, TESTING.md out/AtlasControl
           Get-ChildItem out/AtlasControl -Recurse | Select-Object Name, Length
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -10,8 +10,10 @@ namespace AtlasControl.Windows;
 internal static unsafe class Pairing
 {
     private const string Space = "Windows.Devices.Enumeration.";
-    // The two kinds of Bluetooth
-    private const string Both = "(System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\" OR System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\") AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#";
+    /// <summary>The same question as Windows' own functions ask, for both kinds of Bluetooth.</summary>
+    /// <remarks>Without the last part Windows searches the air first, also for what is paired, and that takes half a minute.</remarks>
+    private static string Which(bool paired) => "(System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\" OR System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\") AND " +
+        $"(System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#{paired} OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#{!paired})";
     private const int Endpoint = 5;
     private static readonly Guid Statics2 = new("493b4f34-a84f-45fd-9167-15d1cb1bd1f9"), Info2 = new("f156a638-7997-48d9-a10c-269d46533f48"), Pairing2 = new("f68612fd-0aee-4328-85cc-1c742bb1790d");
     private static readonly string Info = Class("DeviceInformation", "aba0fb95-4398-489d-8e44-e6130927011f"), Update = Class("DeviceInformationUpdate", "8f315305-d972-44b7-a37e-9e822c78213b"),
@@ -44,7 +46,7 @@ internal static unsafe class Pairing
     {
         nint made;
         var statics = Factory();
-        try { made = WithText(Both + "False", q => { nint w; Check(((delegate* unmanaged<nint, nint, nint, int, nint*, int>)Slot(statics, 9))(statics, q, 0, Endpoint, &w)); return w; }); }
+        try { made = WithText(Which(false), q => { nint w; Check(((delegate* unmanaged<nint, nint, nint, int, nint*, int>)Slot(statics, 9))(statics, q, 0, Endpoint, &w)); return w; }); }
         finally { Marshal.Release(statics); }
         void On(int slot, string what, Action<nint> then)
         {
@@ -175,7 +177,7 @@ internal static unsafe class Pairing
         nint asked = 0, list = 0;
         try
         {
-            asked = WithText(Both + "True", q => { nint a; Check(((delegate* unmanaged<nint, nint, nint, int, nint*, int>)Slot(statics, 8))(statics, q, 0, Endpoint, &a)); return a; });
+            asked = WithText(Which(true), q => { nint a; Check(((delegate* unmanaged<nint, nint, nint, int, nint*, int>)Slot(statics, 8))(statics, q, 0, Endpoint, &a)); return a; });
             Wait(asked, 20000);
             Check(((delegate* unmanaged<nint, nint*, int>)Slot(asked, 8))(asked, &list));
             uint n;

@@ -19,7 +19,7 @@ public sealed class Controller(IMachine machine, Action exit)
     private Window? _window;
     private nint _before;
     private bool _open, _moving;
-    private long _lastToggle = -1000;
+    private long _lastToggle = -1000, _lastBar = -1000;
     // Windows can bring the taskbar back at any time, for example when it loses the focus.
     private readonly DispatcherTimer _taskbar = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
@@ -72,6 +72,7 @@ public sealed class Controller(IMachine machine, Action exit)
         if (Environment.GetCommandLineArgs() is [.., "--overlay-bench", var file]) _ = OverlayBench.Run(machine, _overlay, file);
         _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
         _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
+        _buttons.LeftButton += () => Dispatcher.UIThread.Post(GameBar);
         _buttons.Start();
         _pads = new PadReader(_buttons);
         _pads.OpenPanel += () => Dispatcher.UIThread.Post(() => Toggle("View + Menu"));
@@ -89,6 +90,18 @@ public sealed class Controller(IMachine machine, Action exit)
         else if (s == Shortcut.Keyboard) Keyboard();
         else if (s == Shortcut.NextOverlay) NextOverlay();
         else if (s == Shortcut.Panel) Toggle("M1 or M2");
+    }
+
+    /// <summary>The left button. Acer's software opens its widget in Game Bar with it, so without that software it does nothing by itself.</summary>
+    private async void GameBar()
+    {
+        // The button has no release, and Game Bar needs a moment.
+        if (Environment.TickCount64 - _lastBar < 500) return;
+        _lastBar = Environment.TickCount64;
+        if (await Task.Run(() => machine.Acer) is not (AcerState.Off or AcerState.NotInstalled)) return;
+        if (_open) { Close(); await Task.Delay(450); }
+        Log.Add("Game Bar");
+        Sender.GameBar();
     }
 
     private void NextOverlay()

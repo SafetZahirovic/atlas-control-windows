@@ -2,6 +2,11 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.2
+
+- **Fixed: the left button (Guide) did nothing without PredatorSense.** It isn't a normal Xbox button in Windows, only Acer's software heard it. While that is turned off, or not installed, Atlas Control opens Game Bar with it, and closes it again.
+- Documentation with pictures from a real Atlas.
+
 ## 0.1.1
 
 - **Fixed: the taskbar covered the bottom of the panel** when it was on the screen as the panel opened. Windows keeps a tablet's taskbar above all other windows, so it now goes away while the panel is open, and comes back after.

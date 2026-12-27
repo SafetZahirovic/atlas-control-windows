@@ -39,6 +39,7 @@
 **Controls → PredatorSense → Predator button opens only Atlas Control** keeps PredatorSense closed when you press the Predator button. Windows asks for administrator rights.
 
 - Windows then runs a small helper from `C:\Program Files\AtlasControl` in place of Acer's launcher. The helper skips the short press, but only while Atlas Control runs. Everything else, like the left button, goes on to Acer's launcher.
+- While PredatorSense is turned off, or not installed, the left button opens Game Bar, and closes it again. Atlas Control does that with Windows + G. If the panel is open, it closes first.
 - Acer's files and services don't change, and PredatorSense still opens from the Start menu.
 - Some malware uses the same Windows setting ("Image File Execution Options"), so a virus scanner may warn about it.
 - The same switch turns it off and removes the helper.

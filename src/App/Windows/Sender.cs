@@ -36,6 +36,9 @@ internal static class Sender
     /// <summary>A key that does nothing. After it, Windows lets this app come to the front.</summary>
     public static void Nudge() => Press(0xE8);
 
+    /// <summary>Windows + G, which opens and closes Game Bar.</summary>
+    public static void GameBar() => Send([Key(0x5B, true), Key(0x47, true), Key(0x47, false), Key(0x5B, false)]);
+
     public static void Press(ushort key) => Send([Key(key, true), Key(key, false)]);
 
     /// <summary>Presses a key from PadKeys like a keyboard does. Games look at the keys now and then, so it is held for a moment.</summary>

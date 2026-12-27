@@ -622,7 +622,7 @@ public sealed class PanelView : UserControl
                     ? new Control[] { Ui.Row("Predator button opens only Atlas Control", "PredatorSense stays closed, but keeps running", Ui.Switch(only, on => OnlyAtlasControlAsked?.Invoke(on))) } : [],
                 .. acer == AcerState.PartlyOff ? new Control[] { Ui.Row("Bring all of it back", null, Ui.Button("Turn on", () => AcerAsked?.Invoke(true))) } : []]),
             Ui.Note(acer == AcerState.On
-                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, and starts with Windows."
+                ? "Turns off PredatorSense and its five services. Nothing is removed, and the switch brings it all back. Atlas Control then sets up M1 and M2, opens Game Bar with the left button, and starts with Windows."
                 : "Turn it on again to look for BIOS updates.")));
     }
 
@@ -771,7 +771,7 @@ public sealed class PanelView : UserControl
             Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. The app also keeps its own list. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; saved.IsVisible = true; }, true))),
             saved,
             Ui.Head("This app"),
-            Ui.CardOf(Ui.Row($"Test build {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only what you ask for"),
+            Ui.CardOf(Ui.Row($"Version {typeof(PanelView).Assembly.GetName().Version?.ToString(3)}", "Changes only what you ask for"),
                 Ui.Row("Start with Windows", "Quietly, without opening the panel", Ui.Switch(_machine.StartsWithWindows, on => _machine.StartsWithWindows = on)),
                 Ui.Row("Close the app completely", "The buttons and the power mode then go back to before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
             Ui.CardOf(Ui.GoRow("Back to stock", "Undoes what this app changed", ShowStock)),

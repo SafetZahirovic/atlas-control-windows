@@ -16,6 +16,7 @@ internal sealed class ButtonListener
     private nint _bring;
 
     public event Action<string>? OpenPanel;
+    public event Action? LeftButton;
     /// <summary>What the shortcut does: a Shortcut, or a keyboard key from PadKeys.</summary>
     public event Action<int>? Shortcut;
     /// <summary>What is held together with M1 or M2, and the sticks meanwhile.</summary>
@@ -112,7 +113,11 @@ internal sealed class ButtonListener
             var found = _shortcuts.Back(held);
             if (found != 0) { Log.Add($"Shortcut: {BackCombos.NameOf(found)}"); Shortcut?.Invoke(found); }
         }
-        else if (AtlasReports.IsLeftButton(r)) Log.Add($"Left button ({hex})");
+        else if (AtlasReports.IsLeftButton(r))
+        {
+            Log.Add($"Left button ({hex})");
+            LeftButton?.Invoke();
+        }
         else if (hex != _last) Log.Add($"Unknown button report ({hex})");
         _last = hex;
     }

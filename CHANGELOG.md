@@ -2,6 +2,13 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.6
+
+- **Download mode.** Turn on **Power → Download mode** to keep the Atlas awake at 8 W while a game downloads. When the screen would normally time out or the power button is pressed, Atlas shows a 5-second progress splash with game artwork and system status, then darkens the screen and turns the lights off while the download continues. Power, Guide, A or any normal input wakes the splash again; stick drift and triggers do not. Four quick presses on the splash leave Download Mode for that download, keeping the download running and restoring brightness, lights, sleep and the power button. When the download finishes, a short completion screen appears and the device restores its settings and goes to sleep automatically. Closing Atlas does not stop a Steam download, and opening Atlas again picks it back up. False triggers from opening Game Bar, the Xbox app or Steam, or from controller input while downloading, are fixed.
+- **Steam through the real Steam client.** The Steam tab now starts Steam with a **Start Steam** button and an in-app loading screen if it is not running. Installs and uninstalls use the signed-in Steam client without opening or focusing Steam's window, and the Downloading section shows Steam's live percentage, speed and ETA. Cancel works from a game's progress page, and Steam downloads keep running after leaving the page or closing Atlas. The old DepotDownloader/QR flow was removed.
+- **Fixed M1 and M2 mappings in games (#2).** Mapping M1 or M2 to another controller button or key now writes the controller's mapping mode explicitly, clears residual turbo settings and any leftover M1/M2 macro, and keeps the controller in buttons mode when shortcuts are off. This fixes M1/M2 mappings being ignored or behaving like A/B in games; verified in Gears of War: E-Day.
+- **Recovery and smaller fixes.** Atlas now restarts itself if the app crashes or its window hangs. Desktop mode input and background controller reads were made more careful around Xbox mode and Download Mode, and a few controller-profile, screen and launch edge cases were tightened.
+
 ## 0.1.5
 
 - **Fixed controller options on more Atlas 8 units.** The Button, Vibration, Sticks and Triggers pages could say the controller didn't answer or show "unknown layout of the controller's settings" when a valid controller profile contained unusual values. Atlas now accepts those profiles, clamps values safely for display and reports exactly which section is wrong if a future firmware really uses a different layout.

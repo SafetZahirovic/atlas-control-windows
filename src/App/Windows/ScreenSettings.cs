@@ -78,9 +78,9 @@ internal static unsafe class ScreenSettings
         return Lcd(0x230498, null, b) ? b[0] == 2 ? b[2] : b[1] : null;
     }
 
-    public static string? SetBrightness(int percent)
+    public static string? SetBrightness(int percent, bool allowOff = false)
     {
-        var p = (byte)Math.Clamp(percent, ScreenRules.Darkest, 100);
+        var p = (byte)Math.Clamp(percent, allowOff ? 0 : ScreenRules.Darkest, 100);
         if (!Lcd(0x23049C, [3, p, p], null)) return "the screen doesn't take it";
         // It takes a moment until the screen says the new value.
         int? now = null;

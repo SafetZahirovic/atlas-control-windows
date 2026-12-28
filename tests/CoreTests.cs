@@ -645,6 +645,32 @@ public class CoreTests
     }
 
     [Fact]
+    public void Power_keeper_uses_lowest_power_while_downloading()
+    {
+        var (device, settings, now) = (new FakeDevice(), new PowerSettings(), new DateTime(2026, 1, 1));
+        var keeper = new PowerKeeper(device, settings, () => { }, _ => { });
+        Assert.Null(keeper.Choose(PowerChoice.Quiet, 15, 15));
+        Assert.Null(keeper.SetDownloading(true));
+        Assert.Equal((PowerMode.Custom, (8, 8)), (device.Mode, device.Own));
+        keeper.Check(now = now.AddSeconds(10));
+        Assert.Equal((8, 8), device.Own);
+        Assert.Null(keeper.Choose(PowerChoice.Balanced, 15, 15));
+        Assert.Equal((8, 8), device.Own);
+        Assert.Null(keeper.SetDownloading(false));
+        Assert.Equal((20, 20), device.Own);
+        Assert.Equal(PowerChoice.Balanced, settings.Choice);
+
+        var stock = new PowerSettings();
+        var other = new FakeDevice { Mode = PowerMode.Balance };
+        var keeper2 = new PowerKeeper(other, stock, () => { }, _ => { });
+        Assert.Null(keeper2.SetDownloading(true));
+        Assert.Equal((8, 8), other.Own);
+        Assert.Null(keeper2.SetDownloading(false));
+        Assert.Equal(PowerMode.Balance, other.Mode);
+        Assert.Equal(PowerChoice.None, stock.Choice);
+    }
+
+    [Fact]
     public void Power_keeper_gives_up_when_the_device_refuses()
     {
         var (device, settings) = (new FakeDevice { Broken = true }, new PowerSettings());
@@ -1057,10 +1083,25 @@ public class CoreTests
         var after = PadPlan.Edit(before, new Dictionary<PadField, int> { [PadField.A] = 10, [PadField.M1] = 9, [PadField.LeftStickDead] = 12, [PadField.VibrationLeft] = 50 });
         Assert.Equal([34, 58 + 64 + 3, 189, 556], Enumerable.Range(0, before.Length).Where(i => before[i] != after[i]));
         var writes = PadPlan.Changes(before, after).ToList();
-        Assert.Equal(["0F00003C2101002202" + "3201", "0F00003C2101007A08" + "0104000A00000000", "0F00003C210100BA08" + "0104000900000000", "0F00003C2101022A10" + "01010C00000000000001640000000000"], writes.Select(w => Convert.ToHexString(w, 0, 9 + w[8])));
+        Assert.Equal(["0F00003C2101002202" + "3201", "0F00003C2101007A08" + "0104000A00000000", "0F00003C210100BA09" + "010400090000000000", "0F00003C2101022A10" + "01010C00000000000001640000000000"], writes.Select(w => Convert.ToHexString(w, 0, 9 + w[8])));
         Assert.All(writes, w => Assert.Equal(64, w.Length));
         Assert.Empty(PadPlan.Changes(before, PadPlan.Back(after, before, Enum.GetValues<PadField>())));
         Assert.Equal(9, PadPlan.Get(PadPlan.Back(after, before, [PadField.A]), PadField.M1));
+    }
+
+    [Fact]
+    public void Mappings_replace_a_macro_and_clear_old_mapping_flags()
+    {
+        var p = RealPlan();
+        // A leftover M1 macro, plus factory turbo speed and the macro flag set.
+        Convert.FromHexString("02040C110000000001000000000000000000000000000000").CopyTo(p, 186);
+        var after = PadPlan.Edit(p, new Dictionary<PadField, int> { [PadField.M1] = 10 });
+        Assert.Equal("0104000A0000000000", Convert.ToHexString(after, 186, 9));
+        Assert.Equal(10, PadPlan.Get(after, PadField.M1));
+        var back = PadPlan.Back(after, p, [PadField.M1]);
+        Assert.Equal(Convert.ToHexString(p, 186, 9), Convert.ToHexString(back, 186, 9));
+        Assert.Equal(PadPlan.Length, p.Length);
+        Assert.Contains(PadPlan.Changes(p, after), w => w[4] == 0x21 && ((w[6] << 8) | w[7]) == 186 && w[8] == 9);
     }
 
     [Fact]

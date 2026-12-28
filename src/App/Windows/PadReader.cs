@@ -21,9 +21,11 @@ internal sealed class PadReader(ButtonListener buttons)
     public bool AnyHeld => _held;
 
     public event Action<Pad>? Panel;
-    public event Action? OpenPanel, KeyboardKey;
+    public event Action? OpenPanel, KeyboardKey, Activity;
     public bool PanelOpen { get => _panelOpen; set { if (value) Volatile.Write(ref _assist, null); _panelOpen = value; } }
     public bool DesktopOn { get => _desktopOn; set => _desktopOn = value; }
+    private volatile bool _wakeListening;
+    public bool WakeListening { get => _wakeListening; set => _wakeListening = value; }
 
     public void Start() => new Thread(Run) { IsBackground = true, Name = "Controller" }.Start();
 
@@ -33,7 +35,8 @@ internal sealed class PadReader(ButtonListener buttons)
         using var background = new BackgroundPad();
         TimeSpan last = default, look = default, keyboard = default, repeat = default;
         Pad before = 0;
-        bool wasOpen = false, wasDesktop = false, typing = false, wait = false;
+        bool wasOpen = false, wasDesktop = false, typing = false, wait = false, padOn = false;
+        Pad lastButtons = 0;
         while (true)
         {
             try
@@ -45,9 +48,14 @@ internal sealed class PadReader(ButtonListener buttons)
                 var assist = Volatile.Read(ref _assist);
                 var helping = assist?.Active() == true;
                 if (assist?.Finished == true) Interlocked.CompareExchange(ref _assist, null, assist);
-                var needPad = _panelOpen || _desktopOn || helping;
-                if (all || needPad != (wasOpen || wasDesktop))
-                    background.Enable(needPad && Native.XboxMode);
+                // Keep the shared HID stream open while Download Mode guards the device or a panel needs
+                // the controller, so input is still seen when the Xbox app is in front and XInput reports nothing.
+                var wantPad = _panelOpen || _desktopOn || helping || _wakeListening || AtlasControl.DownloadModeService.Current?.Engaged == true;
+                if (all || wantPad != padOn)
+                {
+                    padOn = wantPad;
+                    background.Enable(wantPad && Native.XboxMode);
+                }
                 for (var i = 0; i < 4; i++)
                 {
                     if (!all && _pads[i] is null) continue;
@@ -70,6 +78,14 @@ internal sealed class PadReader(ButtonListener buttons)
                     && Math.Max(Math.Abs(pad.RightX), Math.Abs(pad.RightY)) < .1f;
                 if (useDirect) pad = direct.GetValueOrDefault();
                 _held = pad.Buttons != 0 || _pads.Any(p => p is { } x && x.Buttons != 0);
+                var active = _held || Math.Abs(pad.LeftX) > .6f || Math.Abs(pad.LeftY) > .6f
+                    || Math.Abs(pad.RightX) > .6f || Math.Abs(pad.RightY) > .6f || pad.LeftTrigger > .5f || pad.RightTrigger > .5f;
+                if (active) InputWatch.Saw();
+                var buttonDown = (pad.Buttons & ~lastButtons) != 0;
+                if (buttonDown) InputWatch.Press();
+                lastButtons = pad.Buttons;
+                // Stick drift and triggers must not wake the dark Download Mode screen.
+                if (_wakeListening && buttonDown) Activity?.Invoke();
 
                 if (_panelOpen)
                 {
@@ -122,6 +138,8 @@ internal sealed class PadReader(ButtonListener buttons)
     {
         if (Native.XInputGetState((uint)slot, out var s) != 0) return null;
         var g = s.Pad;
+        // XInput includes Guide/Share bits here that are not part of Pad; they still mean input.
+        if (g.Buttons != 0) InputWatch.Saw();
         static float Axis(short v) => Math.Max(v / 32767f, -1);
         return new PadState((Pad)(g.Buttons & 0xF3FF), Axis(g.LX), Axis(g.LY), Axis(g.RX), Axis(g.RY), g.LT / 255f, g.RT / 255f);
     }

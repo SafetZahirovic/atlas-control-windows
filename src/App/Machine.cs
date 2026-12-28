@@ -23,6 +23,10 @@ public interface IMachine
     PowerValues? Power();
     PowerSettings PowerSettings { get; }
     void SaveOptionalApps() { }
+    /// <summary>Lowest power while a download continues with the screen off. Returns what went wrong, or null.</summary>
+    string? SetDownloading(bool on) => null;
+    /// <summary>Keeps the power button from sleeping and sleep timeout from firing while a download runs.</summary>
+    string? SetDownloadGuard(bool on) => null;
     /// <summary>Keeps the chosen power mode from now on.</summary>
     void KeepPower();
     /// <summary>Puts the power mode back to what it was before this app.</summary>
@@ -102,7 +106,7 @@ public interface IMachine
     ScreenValues ReadScreen();
     /// <param name="keep">False until the user has seen that the picture is there.</param>
     string? SetScreen(ScreenMode mode, bool keep);
-    string? SetBrightness(int percent);
+    string? SetBrightness(int percent, bool allowOff = false);
     string? SetVrr(bool on);
     List<ServiceRow> Services();
     /// <summary>Not for the window's own thread, like all below.</summary>
@@ -155,6 +159,8 @@ public sealed class ExampleMachine : IMachine
     public PowerSettings PowerSettings { get; } = new();
     public void KeepPower() { }
     public void ReleasePower() { }
+    public bool Downloading { get; private set; }
+    public string? SetDownloading(bool on) { Downloading = on; return null; }
     public string? Choose(PowerChoice choice, int steady, int brief)
     {
         (PowerSettings.Choice, PowerSettings.Steady, PowerSettings.Short) = (choice, steady, brief);
@@ -247,7 +253,7 @@ public sealed class ExampleMachine : IMachine
     public bool OtherScreen { set => _screen = _screen with { BuiltIn = !value, Brightness = value ? null : 70 }; }
     public ScreenValues ReadScreen() => _screen;
     public string? SetScreen(ScreenMode mode, bool keep) { _screen = _screen with { Now = mode }; return null; }
-    public string? SetBrightness(int percent) { _screen = _screen with { Brightness = percent }; return null; }
+    public string? SetBrightness(int percent, bool allowOff = false) { _screen = _screen with { Brightness = percent }; return null; }
     public string? SetVrr(bool on) { _screen = _screen with { Vrr = new(on, on ? 48 : 120, 120) }; return null; }
     public string ToggleKeyboard() => "Example only";
     public void OpenSettings(string page) { }

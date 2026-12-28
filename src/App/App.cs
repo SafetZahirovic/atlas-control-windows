@@ -54,7 +54,7 @@ public sealed class App : Application
             var open = new NativeMenuItem("Open the panel");
             open.Click += (_, _) => controller.Open("Tray");
             var exit = new NativeMenuItem("Exit");
-            exit.Click += async (_, _) => { await Task.Run(machine.ReleasePower); life.Shutdown(); };
+            exit.Click += async (_, _) => { Watchdog.CleanExit(); await Task.Run(machine.ReleasePower); life.Shutdown(); };
             TrayIcon.SetIcons(this, [new TrayIcon { Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://AtlasControl/icon.ico"))), ToolTipText = "Atlas Control (test build)", Menu = [open, exit] }]);
             // The first start shows the panel, so nobody has to guess the button.
             if (!Environment.GetCommandLineArgs().Contains("--quiet")) Dispatcher.UIThread.Post(() => controller.Open("Start"));

@@ -23,6 +23,20 @@ internal sealed partial class WindowsMachine : IMachine
     public void KeepPower()
     {
         if (NotAllowed is not null) return;
+        if (PowerSettings.DownloadSleepBefore is not null || PowerSettings.DownloadButtonBefore is not null) SetDownloadGuard(false);
+        if (PowerSettings.DownloadBrightnessBefore is { } bright)
+        {
+            ScreenSettings.SetBrightness(bright);
+            PowerSettings.DownloadBrightnessBefore = null;
+            Settings.Save(PowerSettings);
+        }
+        if (PowerSettings.DownloadLightsBefore is { } savedLights)
+        {
+            PowerSettings.Lights = LightSettings.Clean(savedLights);
+            PowerSettings.DownloadLightsBefore = null;
+            Settings.Save(PowerSettings);
+            Windows.Lights.Set(PowerSettings.Lights);
+        }
         // Each check starts the next one, so they never pile up.
         _keeping = new Timer(_ =>
         {
@@ -33,7 +47,7 @@ internal sealed partial class WindowsMachine : IMachine
         if (PowerSettings.FpsLimit > 0) System.Threading.Tasks.Task.Run(() => SetFpsLimit(PowerSettings.FpsLimit));
         // The controller forgets it, for example when it loses its power.
         var last = DateTime.UtcNow;
-        var first = true;
+        bool first = true, backFirst = true;
         _keys = new Timer(_ =>
         {
             var now = DateTime.UtcNow;
@@ -41,6 +55,9 @@ internal sealed partial class WindowsMachine : IMachine
             last = now;
             // Until it worked once, because the controller can come later than the app.
             if (PowerSettings.Shortcuts && (first || woke)) first = Windows.BackKeys.Set(BackKeyMode.Shortcuts) is not null;
+            // Mapped M1 and M2 need the controller's mapping mode, not System Hotkeys.
+            if (!PowerSettings.Shortcuts && (backFirst || woke) && PowerSettings.Pad.Keys.Any(f => f is PadField.M1 or PadField.M2))
+                backFirst = Windows.BackKeys.Set(BackKeyMode.Buttons) is not null;
             // Twice, because the controller can still be starting. Not forever, if it never works.
             if (woke) { (_lightTurns, _lightTries) = (2, 0); (_padTurns, _padTries) = (2, 0); }
             if (_padTurns > 0 && PowerSettings.Pad.Count > 0 && _padTries++ < 12) lock (_padLock) if (PadSetup.Set(PowerSettings.Pad, []) is null) { _padSet = PowerSettings.Pad; _padTurns--; }
@@ -128,6 +145,41 @@ internal sealed partial class WindowsMachine : IMachine
 
     public void SaveOptionalApps() => Settings.Save(PowerSettings);
 
+    public string? SetDownloading(bool on)
+    {
+        if (NotAllowed is { } not) return not;
+        var wrong = _keeper.SetDownloading(on);
+        Log.Add($"Download mode power {(on ? "on" : "off")}: {wrong ?? "done"}");
+        return wrong;
+    }
+
+    public string? SetDownloadGuard(bool on)
+    {
+        if (on)
+        {
+            if (PowerSettings.DownloadSleepBefore is null && PowerPlans.Times is { } times) PowerSettings.DownloadSleepBefore = times.Sleep;
+            if (PowerSettings.DownloadButtonBefore is null && PowerPlans.PowerButtonAction is { } firstButton) PowerSettings.DownloadButtonBefore = firstButton;
+            Settings.Save(PowerSettings);
+            string? wrong = null;
+            if (PowerSettings.DownloadSleepBefore is { Length: 2 }) wrong ??= PowerPlans.SetTimes(false, [0, 0]);
+            if (PowerSettings.DownloadButtonBefore is { Length: 2 }) wrong ??= PowerPlans.SetPowerButtonAction([0, 0]);
+            var button = PowerSettings.DownloadButtonBefore is { Length: 2 } b ? $"{b[0]}/{b[1]} -> do nothing" : "unavailable";
+            Log.Add($"Download mode guard on: sleep never, power button {button}: {wrong ?? "done"}");
+            return wrong;
+        }
+        var sleep = PowerSettings.DownloadSleepBefore;
+        var savedButton = PowerSettings.DownloadButtonBefore;
+        if (sleep is null && savedButton is null) return null;
+        PowerSettings.DownloadSleepBefore = null;
+        PowerSettings.DownloadButtonBefore = null;
+        Settings.Save(PowerSettings);
+        string? back = null;
+        if (sleep is { Length: 2 }) back ??= PowerPlans.SetTimes(false, sleep);
+        if (savedButton is { Length: 2 }) back ??= PowerPlans.SetPowerButtonAction(savedButton);
+        Log.Add($"Download mode guard off: {back ?? "done"}");
+        return back;
+    }
+
     public void SetPauseGames(bool on)
     {
         PowerSettings.PauseGames = on;
@@ -186,6 +238,7 @@ internal sealed partial class WindowsMachine : IMachine
             var to = PadPlan.Clean(values);
             var back = _padSet.Keys.Union(PowerSettings.Pad.Keys).Where(f => !to.ContainsKey(f)).ToList();
             if (PadSetup.Set(to, back) is { } wrong) return wrong;
+            if (!PowerSettings.Shortcuts && to.Keys.Any(f => f is PadField.M1 or PadField.M2) && Windows.BackKeys.Set(BackKeyMode.Buttons) is { } modeWrong) return modeWrong;
             _padSet = to;
             // Already set, so nothing has to be done again after the start.
             _padTurns = 0;
@@ -284,6 +337,20 @@ internal sealed partial class WindowsMachine : IMachine
 
     public void ReleasePower()
     {
+        if (PowerSettings.DownloadSleepBefore is not null || PowerSettings.DownloadButtonBefore is not null) SetDownloadGuard(false);
+        if (PowerSettings.DownloadBrightnessBefore is { } bright)
+        {
+            ScreenSettings.SetBrightness(bright);
+            PowerSettings.DownloadBrightnessBefore = null;
+            Settings.Save(PowerSettings);
+        }
+        if (PowerSettings.DownloadLightsBefore is { } savedLights)
+        {
+            PowerSettings.Lights = LightSettings.Clean(savedLights);
+            PowerSettings.DownloadLightsBefore = null;
+            Settings.Save(PowerSettings);
+            Windows.Lights.Set(PowerSettings.Lights);
+        }
         _overlay?.Dispose();
         _keeping?.Dispose();
         _keeping = null;
@@ -376,9 +443,9 @@ internal sealed partial class WindowsMachine : IMachine
         return wrong;
     }
 
-    public string? SetBrightness(int percent)
+    public string? SetBrightness(int percent, bool allowOff = false)
     {
-        var wrong = ScreenSettings.SetBrightness(percent);
+        var wrong = ScreenSettings.SetBrightness(percent, allowOff);
         if (wrong is not null) Log.Add($"Brightness {percent} %: {wrong}");
         return wrong;
     }

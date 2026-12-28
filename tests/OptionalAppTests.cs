@@ -16,45 +16,23 @@ public class OptionalAppTests
     }
 
     [Fact]
-    public void SteamDepotBuildsDriveTargets()
+    public void SteamFolderBuildsDriveTargets()
     {
-        var drives = SteamDepotClient.BuildDrives([@"C:\Program Files (x86)\Steam", @"E:\SteamLibrary"], [
+        var drives = SteamFolders.BuildDrives([@"C:\Program Files (x86)\Steam", @"E:\SteamLibrary"], [
             (@"C:\", "Local disk", 117L << 30),
             (@"D:\", "", 143L << 30),
             (@"E:\", "Games", 48L << 30)
         ]);
         Assert.Equal(3, drives.Count);
-        Assert.Equal(("C:", @"C:\Program Files (x86)\Steam", true), (drives[0].Drive, drives[0].Library, drives[0].Existing));
-        Assert.Equal(("D:", @"D:\SteamLibrary", false, "Local disk"), (drives[1].Drive, drives[1].Library, drives[1].Existing, drives[1].Label));
-        Assert.Equal(("E:", @"E:\SteamLibrary", true), (drives[2].Drive, drives[2].Library, drives[2].Existing));
+        Assert.Equal(("C:", @"C:\Program Files (x86)\Steam", true, 0), (drives[0].Drive, drives[0].Library, drives[0].Existing, drives[0].Index));
+        Assert.Equal(("D:", @"D:\SteamLibrary", false, "Local disk", -1), (drives[1].Drive, drives[1].Library, drives[1].Existing, drives[1].Label, drives[1].Index));
+        Assert.Equal(("E:", @"E:\SteamLibrary", true, 1), (drives[2].Drive, drives[2].Library, drives[2].Existing, drives[2].Index));
         Assert.Contains("143 GB free", drives[1].Title);
     }
 
     [Fact]
-    public void SteamReusesRememberedLoginAndParsesAccountName()
+    public void SteamClientParsesAccountFoldersAndDownloads()
     {
-        var game = new SteamGame(400, "Portal");
-        var drive = new SteamDrive("D:", "Games", @"D:\SteamLibrary", false, 143L << 30);
-        var qr = SteamDepotClient.Arguments(game, @"D:\SteamLibrary\steamapps\common\Portal", null);
-        Assert.Contains("-qr", qr);
-        Assert.Contains("-remember-password", qr);
-        var token = SteamDepotClient.Arguments(game, @"D:\SteamLibrary\steamapps\common\Portal", "safet_zahirovic");
-        Assert.DoesNotContain("-qr", token);
-        Assert.Contains("-username \"safet_zahirovic\"", token);
-        Assert.Contains("-password __atlas_saved_session__", token);
-        Assert.Contains("-remember-password", token);
-        var explicitDepots = SteamDepotClient.Arguments(game, @"D:\SteamLibrary\steamapps\common\Portal", "safet_zahirovic", [228983u, 409711u]);
-        Assert.Contains("-app 400 -depot 228983 409711 -dir", explicitDepots);
-        Assert.DoesNotContain("-qr", explicitDepots);
-
-        var blocked = new DepotSession(game, drive, "safet_zahirovic");
-        blocked.HandleLine("Got depot key for 228983 result: OK");
-        blocked.HandleLine("Got depot key for 409711 result: OK");
-        blocked.HandleLine("Encountered 401 for depot manifest 1523211 5488617169383930545. Aborting.");
-        Assert.Equal([228983u, 409711u], blocked.KeyDepots);
-        Assert.Equal(1523211u, blocked.BlockedDepot!.Value);
-        Assert.NotNull(blocked.Error);
-
         var users = """
             "users"
             {
@@ -70,76 +48,47 @@ public class OptionalAppTests
                 }
             }
             """;
-        Assert.Equal("safet_zahirovic", SteamDepotClient.AccountName(users, 89859543));
-        Assert.Equal("second", SteamDepotClient.AccountName(users));
+        Assert.Equal("safet_zahirovic", SteamClient.AccountName(users, 89859543));
+        Assert.Equal("second", SteamClient.AccountName(users));
 
-        var root = Directory.CreateTempSubdirectory();
-        var old = SteamDepotClient.AccountFileOverride;
-        SteamDepotClient.AccountFileOverride = Path.Combine(root.FullName, "account.txt");
-        try
-        {
-            Assert.Null(SteamDepotClient.SavedAccount());
-            SteamDepotClient.SaveAccount("safet_zahirovic");
-            Assert.Equal("safet_zahirovic", SteamDepotClient.SavedAccount());
-            SteamDepotClient.ClearSavedAccount();
-            Assert.Null(SteamDepotClient.SavedAccount());
-        }
-        finally
-        {
-            SteamDepotClient.AccountFileOverride = old;
-            root.Delete(true);
-        }
+        var folders = SteamFolders.FromFolders([
+            new(0, @"C:\Program Files (x86)\Steam", "", "C:\\", 117L << 30, true),
+            new(1, @"E:\SteamLibrary", "games", "E:\\", 48L << 30, false)
+        ]);
+        Assert.Equal(2, folders.Count);
+        Assert.Equal(("C:", "Local disk", true, 0), (folders[0].Drive, folders[0].Label, folders[0].Existing, folders[0].Index));
+        Assert.Equal(("E:", "games", true, 1), (folders[1].Drive, folders[1].Label, folders[1].Existing, folders[1].Index));
 
-        var fresh = new DepotSession(game, drive);
-        fresh.HandleLine("Success! Next time you can login with -username safet_zahirovic -remember-password instead of -qr.");
-        Assert.Equal("safet_zahirovic", fresh.SignedInAccount);
-        Assert.False(fresh.NeedsQr);
+        var query = new SteamQueryJson(
+            [new(1, @"E:\SteamLibrary", "games", "E:\\", 48L << 30, false)],
+            [new("0", "Downloading", 0, 400, 12.4 * 1024 * 1024, 42, 180, false)],
+            [
+                new("0", 400, true, false, false, 0, 0, "", 42, 420, 1000, 0),
+                new("0", 620, false, true, false, 1, 0, "", 10, 100, 1000, 0),
+                new("0", 70, false, false, false, 0, 12, "Disk full", 0, 0, 0, 0)
+            ],
+            new Dictionary<string, string> { ["400"] = "Portal", ["620"] = "Portal 2", ["70"] = "Half-Life" },
+            null);
+        var mapped = SteamClient.MapDownloads(query, folders);
+        Assert.Equal(["Portal", "Portal 2", "Half-Life"], mapped.Select(x => x.Name));
+        Assert.True(mapped[0].Active);
+        Assert.Equal(42, mapped[0].Percent);
+        Assert.Equal(12.4 * 1024 * 1024, mapped[0].SpeedBytesPerSecond, 3);
+        Assert.Contains("Downloading in Steam", mapped[0].StatusText);
+        Assert.Contains("MB/s", mapped[0].StatusText);
+        Assert.True(mapped[1].Paused);
+        Assert.Contains("Paused in Steam", mapped[1].StatusText);
+        Assert.Equal("Disk full", mapped[2].Error);
 
-        var saved = new DepotSession(game, drive, "safet_zahirovic");
-        saved.HandleLine("Logging 'safet_zahirovic' into Steam3...");
-        Assert.Equal("safet_zahirovic", saved.SignedInAccount);
-        saved.HandleLine("Access token was rejected (InvalidPassword).");
-        Assert.True(saved.NeedsQr);
-        Assert.NotNull(saved.Error);
-
-        var expired = new DepotSession(game, drive, "safet_zahirovic");
-        expired.HandleLine("Unable to login to Steam3: InvalidPassword");
-        Assert.True(expired.NeedsQr);
-
-        var failedQr = new DepotSession(game, drive);
-        failedQr.HandleLine("Unable to login to Steam3: InvalidPassword");
-        Assert.False(failedQr.NeedsQr);
-    }
-
-    [Fact]
-    public void DepotShowsQrCodeAndTracksProgress()
-    {
-        var game = new SteamGame(400, "Portal");
-        var drive = new SteamDrive("D:", "Games", @"D:\SteamLibrary", false, 143L << 30);
-        var session = new DepotSession(game, drive);
-        session.HandleLine("\u001b[?25lUse the Steam Mobile App to sign in with this QR code:");
-        var dark = "        " + new string('█', 14) + new string(' ', 52);
-        var blank = new string(' ', 74);
-        for (var i = 0; i < 23; i++) session.HandleLine(i % 2 == 0 ? dark : blank);
-        for (var i = 0; i < 4; i++) session.HandleLine(blank);
-        Assert.NotNull(session.Qr);
-        Assert.Equal(27, session.Qr!.Length);
-        Assert.Equal("Scan with the Steam Mobile App", session.Status);
-        session.HandleLine("The QR code has changed:");
-        Assert.Null(session.Qr);
-        Assert.Equal("Refreshing QR code…", session.Status);
-        session.HandleLine("\u001b[32m 42.5% Portal/content.gcf\u001b[0m");
-        Assert.Equal(42.5, session.Percent);
-        Assert.Null(session.Error);
-        var warning = new DepotSession(game, drive);
-        warning.HandleLine("Depot 228981 is not available from this account.");
-        Assert.Null(warning.Error);
-        Assert.Null(warning.Status == "Failed" ? warning.Status : null);
-        warning.HandleLine(" 25% Portal/content.gcf");
-        Assert.Equal(25, warning.Percent);
-        session.HandleLine("App 400 (Portal) is not available from this account.");
-        Assert.Equal("Steam said this account does not own this game.", session.Error);
-        Assert.Equal(" 42.5% Portal/content.gcf", SteamDepotClient.Clean("\u001b[32m 42.5% Portal/content.gcf\u001b[0m"));
+        Assert.Equal(SteamClientState.NotInstalled, SteamClient.Interpret(false, false, 0, null, null).State);
+        Assert.Equal(SteamClientState.NotRunning, SteamClient.Interpret(true, false, 0, null, null).State);
+        Assert.Equal(SteamClientState.SignInRequired, SteamClient.Interpret(true, true, 0, null, null).State);
+        Assert.Equal(SteamClientState.Starting, SteamClient.Interpret(true, true, 89859543, "safet_zahirovic", null).State);
+        var online = SteamClient.Interpret(true, true, 89859543, "safet_zahirovic", query);
+        Assert.Equal(SteamClientState.Online, online.State);
+        Assert.Equal("safet_zahirovic", online.Account);
+        Assert.Equal(3, online.Downloads.Count);
+        Assert.Equal("app_install 400 1", SteamClient.InstallCommand(400, 1));
     }
 
     [Fact]
@@ -202,6 +151,61 @@ public class OptionalAppTests
     }
 
     [Fact]
+    public void SteamLiveDownloadsFeedDownloadMode()
+    {
+        try
+        {
+            SteamWatch.SetTestDownloads([new SteamClientDownload(409710, "BioShock Remastered", 42, 420, 1000, 12.4 * 1024 * 1024, 180, false, true, false, false, null)]);
+            var item = Assert.Single(DownloadMonitor.Snapshot(), x => x.SteamAppId == 409710);
+            Assert.Equal("BioShock Remastered", item.Name);
+            Assert.Equal(42, item.Percent);
+            Assert.Equal("Steam", item.Source);
+            Assert.Contains("Downloading in Steam", item.Detail);
+        }
+        finally { SteamWatch.SetTestDownloads(null); }
+    }
+
+    [Fact]
+    public void SteamDownloadDetectorFindsActiveDownloads()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var apps = Directory.CreateDirectory(Path.Combine(root.FullName, "steamapps"));
+            Directory.CreateDirectory(Path.Combine(apps.FullName, "downloading", "620"));
+            File.WriteAllText(Path.Combine(apps.FullName, "appmanifest_620.acf"), """
+                "AppState" { "appid" "620" "name" "Portal 2" "BytesToDownload" "1000" "BytesDownloaded" "400" }
+                """);
+            Directory.CreateDirectory(Path.Combine(apps.FullName, "downloading", "400"));
+            File.WriteAllText(Path.Combine(apps.FullName, "appmanifest_400.acf"), """
+                "AppState" { "appid" "400" "name" "Portal" "StateFlags" "1026" "BytesToDownload" "2000" "BytesDownloaded" "1000" }
+                """);
+            File.WriteAllText(Path.Combine(apps.FullName, "appmanifest_70.acf"), """
+                "AppState" { "appid" "70" "name" "Half-Life" "BytesToDownload" "0" "BytesDownloaded" "0" }
+                """);
+            var found = DownloadMonitor.Steam([root.FullName]);
+            Assert.Equal(["Portal 2", "Portal"], found.Select(x => x.Name));
+            Assert.Equal(40, found[0].Percent!.Value, 3);
+            Assert.Equal(50, found[1].Percent!.Value, 3);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void OtherLaunchersAreRecognizedByActivity()
+    {
+        Assert.Equal("Epic Games", PlatformDownloads.Launcher("EpicGamesLauncher"));
+        Assert.Equal("EA app", PlatformDownloads.Launcher("EADesktop"));
+        Assert.Equal("Battle.net", PlatformDownloads.Launcher("Battle.net"));
+        Assert.Equal("Ubisoft Connect", PlatformDownloads.Launcher("UbisoftConnect"));
+        Assert.Equal("GOG Galaxy", PlatformDownloads.Launcher("GalaxyClient"));
+        Assert.Null(PlatformDownloads.Launcher("notepad"));
+        Assert.True(PlatformDownloads.Busy(2_000_000, TimeSpan.FromSeconds(2)));
+        Assert.False(PlatformDownloads.Busy(1000, TimeSpan.FromSeconds(2)));
+        Assert.False(PlatformDownloads.Busy(2_000_000, TimeSpan.FromMilliseconds(100)));
+    }
+
+    [Fact]
     public void SteamIncludesInstalledAndPendingGamesAcrossDrives()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -239,8 +243,9 @@ public class OptionalAppTests
                 file.Write(1);
                 foreach (var (id, name) in new[] { (1,"Installed"), (2,"Downloading"), (33,"Z"), (44,"A"), (55,"DLC"), (66,"Not in profile") })
                 {
+                    var extra = id == 1 ? "\b\0config\0\u0001installdir\0Custom Folder\0" : "";
                     var data = Encoding.UTF8.GetBytes("\0appinfo\0\0common\0\u0001name\0" + name + "\0\u0001type\0" +
-                        (id == 55 ? "DLC" : "Game") + "\0\u0001steam_release_date\0" + "2000\0\b\b\b");
+                        (id == 55 ? "DLC" : "Game") + "\0\u0001steam_release_date\0" + "2000\0" + extra + "\b\b\b");
                     file.Write(id);
                     file.Write(60 + data.Length);
                     file.Write(new byte[60]);
@@ -255,6 +260,7 @@ public class OptionalAppTests
             Assert.Equal(["A","Downloading","Installed","Z"], games.Select(g => g.Name));
             Assert.Equal(SteamState.Pending, games[1].State);
             Assert.Equal(SteamState.Installed, games[2].State);
+            Assert.Equal("Custom Folder", games[2].InstallDir);
             Assert.Throws<InvalidOperationException>(() => games[1].InstallUri);
             Assert.Throws<InvalidOperationException>(() => games[2].InstallUri);
             Assert.Equal("steam://install/44", games[0].InstallUri);

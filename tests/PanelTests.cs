@@ -50,10 +50,8 @@ public class PanelTests
     {
         var machine = new ExampleMachine();
         machine.PowerSettings.SteamInstallEnabled = true;
-        var oldDrives = SteamDepotClient.DriveOverride;
-        var oldSkip = SteamDepotClient.SkipSetup;
-        SteamDepotClient.SkipSetup = true;
-        SteamDepotClient.DriveOverride =
+        var oldDrives = SteamFolders.Override;
+        SteamFolders.Override =
         [
             new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 117L << 30),
             new("D:", "Games", @"D:\SteamLibrary", false, 143L << 30),
@@ -77,7 +75,7 @@ public class PanelTests
                 Assert.Contains("D: Games", AllText(view));
                 Assert.Contains("E: SteamLibrary", AllText(view));
                 Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
-                Assert.Contains("Scan a QR code once with the Steam Mobile App", AllText(view));
+                Assert.Contains("Steam installs this game in the background", AllText(view));
                 Assert.DoesNotContain("Install with Steam", AllText(view));
                 var drive = view.GetVisualDescendants().OfType<Button>().First(b => (Avalonia.Automation.AutomationProperties.GetName(b) ?? "").StartsWith("D:"));
                 drive.Focus();
@@ -101,8 +99,7 @@ public class PanelTests
         }
         finally
         {
-            SteamDepotClient.DriveOverride = oldDrives;
-            SteamDepotClient.SkipSetup = oldSkip;
+            SteamFolders.Override = oldDrives;
         }
     }
 
@@ -408,8 +405,8 @@ public class PanelTests
     [Fact]
     public Task Optional_steam_search_uses_inline_field_and_opens_install_page()
     {
-        var oldDrives = SteamDepotClient.DriveOverride;
-        SteamDepotClient.DriveOverride = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
+        var oldDrives = SteamFolders.Override;
+        SteamFolders.Override = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
         return Run(async (view, window) =>
         {
             view.Apps.Pick(new InstallChoices(42, [
@@ -443,14 +440,14 @@ public class PanelTests
             Assert.Contains("Install to", AllText(view));
             Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
             Picture(window, "SteamSearchInstall");
-        }).ContinueWith(t => { SteamDepotClient.DriveOverride = oldDrives; return t; }).Unwrap();
+        }).ContinueWith(t => { SteamFolders.Override = oldDrives; return t; }).Unwrap();
     }
 
     [Fact]
     public Task Optional_steam_details_lists_dlc()
     {
-        var oldDrives = SteamDepotClient.DriveOverride;
-        SteamDepotClient.DriveOverride = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
+        var oldDrives = SteamFolders.Override;
+        SteamFolders.Override = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
         return Run(async (view, window) =>
         {
             SteamDlcCatalog.Override = _ => Task.FromResult(new[] { new SteamDlc(2, "Story Expansion"), new SteamDlc(3, "Soundtrack") });
@@ -465,14 +462,13 @@ public class PanelTests
             Assert.Contains("Story Expansion", text);
             Assert.Contains("Soundtrack", text);
             Picture(window, "SteamDlc");
-        }).ContinueWith(t => { SteamDepotClient.DriveOverride = oldDrives; return t; }).Unwrap();
+        }).ContinueWith(t => { SteamFolders.Override = oldDrives; return t; }).Unwrap();
     }
 
     [Fact]
     public Task Optional_steam_groups_installed_and_shows_active_progress() => Run(async (view, window) =>
     {
-        var drive = new SteamDrive("D:", "Games", @"D:\SteamLibrary", false, 143L << 30);
-        var session = view.Apps.StartTestDownload(new SteamGame(400, "Portal"), drive);
+        SteamWatch.SetTestDownloads([new SteamClientDownload(400, "Portal", 42, 420, 1000, 12.4 * 1024 * 1024, 180, false, true, false, false, null)]);
         var library = new InstallChoices(42, [
             new(620, "Portal 2", SteamState.Installed, 450, 1735387200),
             new(400, "Portal", SteamState.Missing, 85, 1640887200),
@@ -489,10 +485,9 @@ public class PanelTests
         Assert.Equal(1, view.GetVisualDescendants().OfType<Button>().Count(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal"));
         Assert.Equal(1, view.GetVisualDescendants().OfType<Button>().Count(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal 2"));
 
-        session.HandleLine(" 42% Portal/portal.gcf");
         await Settle();
         var progress = AllText(view);
-        Assert.Contains("Downloading… 42%", progress);
+        Assert.Contains("Downloading in Steam", progress);
         Assert.Contains("42%", progress);
         Picture(window, "SteamProgress");
 
@@ -503,7 +498,41 @@ public class PanelTests
         Assert.DoesNotContain("Portal 2", notInstalled);
         Assert.Contains("Downloading · 1", notInstalled);
         Assert.Contains("To download · 1", notInstalled);
+        SteamWatch.SetTestDownloads(null);
     });
+
+    [Fact]
+    public async Task Optional_steam_offers_start_button_then_loading()
+    {
+        var oldInstalled = SteamClient.InstalledOverride;
+        var oldRunning = SteamClient.RunningOverride;
+        try
+        {
+            SteamClient.InstalledOverride = true;
+            SteamClient.RunningOverride = false;
+            var machine = new ExampleMachine();
+            machine.PowerSettings.SteamInstallEnabled = true;
+            await Run(async (view, window) =>
+            {
+                view.Apps.Steam();
+                await Settle();
+                Assert.Contains("Steam isn’t running", AllText(view));
+                Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Start Steam");
+
+                SteamClient.RunningOverride = true;
+                view.Apps.Steam();
+                for (var i = 0; i < 40 && !AllText(view).Contains("Waiting for Steam sign-in"); i++) await Settle(25);
+                Assert.Contains("Waiting for Steam sign-in", AllText(view));
+                Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show Steam");
+            }, machine);
+        }
+        finally
+        {
+            SteamClient.InstalledOverride = oldInstalled;
+            SteamClient.RunningOverride = oldRunning;
+            SteamWatch.SetTestDownloads(null);
+        }
+    }
 
     [Fact]
     public async Task Optional_installed_game_shows_details_and_can_uninstall()
@@ -1315,7 +1344,7 @@ public class PanelTests
         public bool OtherScreen { set => _m.OtherScreen = value; }
         public ScreenValues ReadScreen() => _m.ReadScreen();
         public string? SetScreen(ScreenMode mode, bool keep) { Asked.Add($"{mode.Width} {mode.Height} {mode.Hz} {(keep ? "keep" : "try")}"); return _m.SetScreen(mode, keep); }
-        public string? SetBrightness(int percent) { Asked.Add($"Bright {percent}"); return _m.SetBrightness(percent); }
+        public string? SetBrightness(int percent, bool allowOff = false) { Asked.Add($"Bright {percent}"); return _m.SetBrightness(percent, allowOff); }
         public string? SetVrr(bool on) { Asked.Add($"VRR {on}"); return _m.SetVrr(on); }
         public List<ServiceRow> Services() => _m.Services();
         public WindowsValues Windows { set => _m.Windows = value; }

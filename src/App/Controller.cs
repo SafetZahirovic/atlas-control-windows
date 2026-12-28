@@ -16,13 +16,15 @@ public sealed class Controller(IMachine machine, Action exit)
     private Overlay _overlay = null!;
     private PadReader? _pads;
     private readonly DiscordClient _discord = DiscordClient.Shared;
+    private DownloadModeService? _downloadMode;
+    private DispatcherTimer? _heartbeat;
     private PanelView? _view;
     private Window? _window;
     private nint _before;
     private bool _open, _moving, _mixBusy;
     private string? _mixProblem;
     private readonly DispatcherTimer _audioMix = new() { Interval = TimeSpan.FromSeconds(2) };
-    private long _lastToggle = -1000, _lastBar = -1000;
+    private long _lastToggle = -1000, _lastBar = -1000, _lastDownloadWake = -1000;
     // Windows can bring the taskbar back at any time, for example when it loses the focus.
     private readonly DispatcherTimer _taskbar = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
@@ -40,7 +42,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _view = new PanelView(machine);
         _view.CloseAsked += Close;
         _view.AppAsked += OpenApp;
-        _view.ExitAsked += async () => { await Task.Run(machine.ReleasePower); exit(); };
+        _view.ExitAsked += async () => { Watchdog.CleanExit(); _downloadMode?.Dispose(); await Task.Run(machine.ReleasePower); exit(); };
         _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
         _view.SaveAsked += Save;
         _view.OnlyAtlasControlAsked += OnlyAtlasControl;
@@ -95,8 +97,22 @@ public sealed class Controller(IMachine machine, Action exit)
         _buttons.OpenPanel += from => Dispatcher.UIThread.Post(() => Toggle(from));
         _buttons.Shortcut += s => Dispatcher.UIThread.Post(() => OnShortcut(s));
         _buttons.LeftButton += () => Dispatcher.UIThread.Post(GameBar);
+        if (OperatingSystem.IsWindows())
+        {
+            Watchdog.Beat();
+            _heartbeat = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _heartbeat.Tick += (_, _) => Watchdog.Beat();
+            _heartbeat.Start();
+            _downloadMode = new DownloadModeService(machine);
+            _buttons.DisplayChanged += state => _downloadMode?.DisplayState(state);
+            _buttons.Activity += () => { if (_downloadMode?.WakeDisplay() == true) _lastDownloadWake = Environment.TickCount64; };
+            _downloadMode.Start();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => _downloadMode?.Dispose();
+        }
         _buttons.Start();
         _pads = new PadReader(_buttons);
+        _pads.Activity += () => { if (_downloadMode?.WakeDisplay() == true) _lastDownloadWake = Environment.TickCount64; };
+        if (_downloadMode is not null) _downloadMode.DarkChanged += on => { if (_pads is not null) _pads.WakeListening = on; };
         _pads.OpenPanel += () => Dispatcher.UIThread.Post(() => Toggle("View + Menu"));
         _pads.KeyboardKey += () => Dispatcher.UIThread.Post(Keyboard);
         _pads.Panel += p => Dispatcher.UIThread.Post(() => { if (_open) _view.Press(p); });
@@ -120,6 +136,8 @@ public sealed class Controller(IMachine machine, Action exit)
     /// <summary>The left button. Acer's software opens its widget in Game Bar with it, so without that software it does nothing by itself.</summary>
     private async void GameBar()
     {
+        // Waking the dark download screen with Guide should not also open Game Bar.
+        if (Environment.TickCount64 - _lastDownloadWake < 1200) return;
         // The button has no release, and Game Bar needs a moment.
         if (Environment.TickCount64 - _lastBar < 500) return;
         _lastBar = Environment.TickCount64;

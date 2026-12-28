@@ -246,6 +246,7 @@ public sealed class PanelView : UserControl
         CloseModal(false);
         _reloadTab = false;
         if (!_visible.Contains(tab)) tab = _visible[0];
+        if (tab != Tab) Log.Add($"Tab: {tab}");
         Tab = tab;
         for (var i = 0; i < _visible.Length; i++) _nav.Children[i].Classes.Set("on", _visible[i] == tab);
         RevealTab(Array.IndexOf(_visible, tab));
@@ -540,6 +541,15 @@ public sealed class PanelView : UserControl
         var p2 = Ui.Slide("Short bursts (P2)", PowerPlan.Lowest, PowerPlan.HighestShort, 1);
         p1.Sub.IsVisible = p2.Sub.IsVisible = false;
         var own = Ui.CardOf(p1.Row, p2.Row);
+        var dlRow = Ui.Row("Download mode", "While a game downloads: 8 W, splash, then screen darkens — still downloading", Ui.Switch(saved.DownloadModeEnabled, on =>
+        {
+            saved.DownloadModeEnabled = on;
+            AtlasControl.Settings.Save(saved);
+        }));
+        var dlSub = Ui.SubOf(dlRow);
+        var dlLeave = Ui.Button("Leave Download Mode", () => DownloadModeService.Current?.LeaveNow());
+        dlLeave.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var dlLeaveBox = new Border { Margin = new(0, 8, 0, 10), Child = dlLeave, IsVisible = false };
         // The same steps as in the Linux version. 100 is no limit.
         Drop stop = null!;
         Grid battery = null!;
@@ -601,6 +611,25 @@ public sealed class PanelView : UserControl
             stop.IsEnabled = limit is not null;
             stop.Set(limit ?? 0, limit is { } l ? Limit(l) : "–");
             Ui.SubOf(battery).Text = limit < PowerCommand.NoLimit ? $"Starts again below {limit - 5} %" : "Charges to 100 %";
+            try
+            {
+                var active = saved.DownloadModeEnabled ? DownloadMonitor.Snapshot() : [];
+                if (active.Count > 0)
+                {
+                    var first = active[0];
+                    dlSub.Text = $"Active — {first.Name}{(first.Percent is { } pct ? $" · {pct:0}%" : "")}. Keeping the Atlas awake.";
+                    dlLeaveBox.IsVisible = DownloadModeService.Current?.Engaged == true;
+                }
+                else
+                {
+                    dlSub.Text = "While a game downloads: 8 W, splash, then screen darkens — still downloading";
+                    dlLeaveBox.IsVisible = false;
+                }
+            }
+            catch (Exception)
+            {
+                dlLeaveBox.IsVisible = false;
+            }
             filling = false;
         }
         Fill();
@@ -628,7 +657,7 @@ public sealed class PanelView : UserControl
             .. FanCards(),
             .. Boost(why => { wrong.Text = $"Not changed: {why}"; wrong.IsVisible = why is not null; }),
             Ui.Head("Right now"), Stats(big, ["CPU and GPU", "Battery", "CPU", "Left RPM", "Right RPM"]),
-            Ui.CardOf(battery)
+            Ui.CardOf(battery, dlRow, dlLeaveBox)
         ];
         static string Limit(int percent) => percent == PowerCommand.NoLimit ? "No limit" : $"{percent} %";
         static string Rpm(int? rpm) => rpm switch { null => "–", 0 => "Off", _ => $"{rpm:#,0}" };

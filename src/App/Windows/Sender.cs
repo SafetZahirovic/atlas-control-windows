@@ -63,6 +63,8 @@ internal static class Sender
     private static void Send(List<Native.Input> list)
     {
         if (list.Count == 0) return;
+        // Input Atlas injects is still user activity, not a power button press.
+        InputWatch.Saw();
         var ok = Native.SendInput((uint)list.Count, [.. list], Size) == list.Count;
         if (!ok && !_failed) Log.Add($"Windows refused a click or key, front program {Native.ProcessName(Native.GetForegroundWindow())}");
         _failed = !ok;

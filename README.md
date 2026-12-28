@@ -48,7 +48,7 @@ How to [update](docs/help.md#update) or [remove](docs/help.md#remove-the-app) it
 
 ## Features
 
-Choose which tabs to show under **Y → Tabs**. The [Discord and Steam tabs](docs/optional-apps.md) start hidden. Sign in to Discord once, then browse servers, join voice channels and read or write messages inside Atlas. Browse Steam’s local cache grouped into downloading, installed and to-download sections; filter by install status, sort by play history or release date, watch live download progress, install missing titles and uninstall installed games. Games launch from Steam.
+Choose which tabs to show under **Y → Tabs**. The [Discord and Steam tabs](docs/optional-apps.md) start hidden. Sign in to Discord once, then browse servers, join voice channels and read or write messages inside Atlas. Browse Steam’s local cache grouped into downloading, installed and to-download sections; filter by install status, sort by play history or release date, watch live download progress, install missing titles through the signed-in Steam client without touching Steam’s window, and uninstall installed games. Games launch from Steam.
 
 ### Power
 
@@ -58,6 +58,7 @@ Choose which tabs to show under **Y → Tabs**. The [Discord and Steam tabs](doc
 - Fans: automatic, quiet, balance, or your own curve
 - CPU boost on or off
 - Battery charge limit
+- **Download mode:** while a game downloads (Steam, Epic, EA and other launchers), keep the Atlas awake at 8 W and darken the screen instead of sleeping, with a short progress splash first; close Atlas and the Steam download keeps going
 
 **[Read more about Power](docs/power.md)**
 

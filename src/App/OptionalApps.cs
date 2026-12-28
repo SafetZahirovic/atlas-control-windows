@@ -26,11 +26,11 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
     // Drop the local game list when the panel is dismissed.
     public bool HasAccountPage => _sensitive?.Parent is not null;
 
-    private void Show(Action previous, Control page)
+    private void Show(Action previous, Control page, Action? refresh = null)
     {
         _sensitive = page;
         page.DetachedFromVisualTree += (_, _) => { if (_sensitive == page) _sensitive = null; };
-        host.Open(previous, page, null);
+        host.Open(previous, page, refresh);
     }
 
     private PageHost InputHost => host with { Open = (previous, page, _) => Show(previous, page) };
@@ -52,32 +52,173 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
 
     public void Steam()
     {
-        if (Settings.SteamInstallEnabled) _ = ReadSteam();
+        if (!Settings.SteamInstallEnabled) return;
+        var run = ++_steamRun;
+        if (!SteamClient.Installed) { ShowSteamStart(run, "Steam isn’t installed on this device.", false); return; }
+        if (!SteamClient.IsRunning) { ShowSteamStart(run, null, true); return; }
+        ShowSteamLoading(run);
     }
 
-    private async Task ReadSteam()
+    private int _steamRun;
+    private bool _steamReloading;
+    private Control? _steamMainPage;
+    private Action? _steamHome;
+    private InstallChoices? _steamChoices;
+
+    private void ShowSteamStart(int run, string? notice, bool canStart)
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var busy = Ui.Stack(host.Head("Steam", "Reading local Steam files…"));
-        var left = false;
-        void Cancel(object? sender, VisualTreeAttachmentEventArgs args) { left = true; stop.Cancel(); }
-        busy.DetachedFromVisualTree += Cancel;
-        Show(back, busy);
+        var card = Ui.CardOf(new Border
+        {
+            Padding = new(0, 16),
+            Child = new StackPanel
+            {
+                Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center,
+                Children =
+                {
+                    Ui.Monogram("Steam", 58),
+                    Ui.Text(canStart || notice is null ? "Steam isn’t running" : "Steam isn’t ready", 20, bold: true),
+                    Ui.Text("Atlas installs and downloads games with your signed-in Steam client. Start Steam once and your library opens here.", 14, Ui.Dim)
+                }
+            }
+        });
+        var content = new List<Control> { host.Head("Steam", "Downloads use your Steam client"), card };
+        if (canStart) content.Add(Button("Start Steam", () => StartSteamFromButton(run), true));
+        if (notice is not null) content.Add(Ui.Note(notice));
+        content.Add(Ui.Note("Downloads run inside Steam. You don’t need to use Steam’s window, and closing Atlas won’t stop them."));
+        Show(back, Ui.Stack([.. content]));
+    }
+
+    private void StartSteamFromButton(int run)
+    {
+        if (run != _steamRun) return;
+        ShowSteamLoading(run);
+        _ = Task.Run(() =>
+        {
+            try { SteamClient.StartSteam(); }
+            catch (Exception e)
+            {
+                var message = e is AppProblem problem ? problem.Message : "Steam couldn’t be started.";
+                Dispatcher.UIThread.Post(() => { if (run == _steamRun) ShowSteamStart(run, message, SteamClient.Installed); });
+            }
+        });
+    }
+
+    private void ShowSteamLoading(int run)
+    {
+        var status = Ui.Text("Starting Steam…", 16, bold: true);
+        var detail = Ui.Note("Atlas is connecting to your Steam client.");
+        var bar = new ProgressBar { IsIndeterminate = true, Height = 6, Minimum = 0, Maximum = 100, Foreground = Ui.Accent, Background = Ui.Line };
+        var showSteam = Button("Show Steam", () => _ = Task.Run(SteamClient.ShowSteam));
+        var card = Ui.CardOf(new Border { Padding = new(0, 14), Child = Ui.Stack(bar, status, detail, showSteam) });
+        var page = Ui.Stack(host.Head("Steam", "Connecting to your Steam client"), card,
+            Ui.Note("Atlas starts Steam in the background and opens your library when it is online."));
+        bool polling = false, done = false;
+        async Task Poll()
+        {
+            if (polling || done || run != _steamRun || _sensitive != page) return;
+            polling = true;
+            try
+            {
+                var snapshot = await Task.Run(() => SteamClient.InspectAsync());
+                if (done || run != _steamRun || _sensitive != page) return;
+                SteamWatch.Set(snapshot);
+                switch (snapshot.State)
+                {
+                    case SteamClientState.Online:
+                        done = true;
+                        status.Text = "Loading your Steam library…";
+                        detail.Text = "Reading games from your Steam client.";
+                        ShowSteamLibrary(run, page);
+                        break;
+                    case SteamClientState.SignInRequired:
+                        status.Text = "Waiting for Steam sign-in…";
+                        detail.Text = "Sign in once in Steam. Atlas continues automatically.";
+                        break;
+                    case SteamClientState.Starting:
+                        status.Text = "Connecting to Steam…";
+                        detail.Text = "Steam is still starting.";
+                        break;
+                    case SteamClientState.NotRunning:
+                        status.Text = "Starting Steam…";
+                        detail.Text = "Waiting for Steam to open.";
+                        break;
+                    case SteamClientState.NotInstalled:
+                        done = true;
+                        ShowSteamStart(run, snapshot.Message ?? "Steam isn’t installed on this device.", false);
+                        break;
+                    case SteamClientState.Error:
+                        done = true;
+                        ShowSteamError(run, snapshot.Message ?? "Steam couldn’t be read.");
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                if (run == _steamRun && _sensitive == page)
+                {
+                    status.Text = "Connecting to Steam…";
+                    detail.Text = "Waiting for Steam to answer.";
+                }
+                Log.Add("Steam connect: " + e.Message);
+            }
+            finally { polling = false; }
+        }
+        Show(back, page, () => _ = Poll());
+        _ = Poll();
+    }
+
+    private async void ShowSteamLibrary(int run, Control loadingPage)
+    {
         try
         {
+            Log.Add("Steam library: reading");
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var choices = await Task.Run(() => SteamInstall.Read(stop.Token), stop.Token);
-            if (!left && Settings.SteamInstallEnabled) Pick(choices);
+            Log.Add($"Steam library: {choices.Games.Length} games");
+            if (run != _steamRun || _sensitive != loadingPage || !Settings.SteamInstallEnabled) return;
+            Pick(choices);
         }
-        catch (Exception ex)
+        catch (Exception e)
         {
-            if (left) return;
-            var message = ex is AppProblem problem ? problem.Message :
-                "Open Steam and let your library finish syncing. Then try again.";
-            Page("Steam", "Local library unavailable", back,
-                Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text("Steam isn’t ready", 16, bold: true), Ui.Text(message, 13, Ui.Dim)) }),
-                Button("Try again", Steam, true));
+            if (run != _steamRun || _sensitive != loadingPage) return;
+            var message = e is AppProblem problem ? problem.Message : "Steam isn’t ready yet. Check that Steam is signed in and try again.";
+            Log.Add("Steam library: " + message);
+            ShowSteamError(run, message);
         }
-        finally { busy.DetachedFromVisualTree -= Cancel; }
+    }
+
+    private void ShowSteamError(int run, string message)
+    {
+        var content = new List<Control>
+        {
+            host.Head("Steam", "Couldn’t connect to Steam"),
+            Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text("Steam isn’t ready", 16, bold: true), Ui.Text(message, 13, Ui.Dim)) }),
+            Button("Try again", () => { if (run == _steamRun) Steam(); }, true),
+            Button("Show Steam", () => _ = Task.Run(SteamClient.ShowSteam))
+        };
+        Show(back, Ui.Stack([.. content]));
+    }
+
+    private async Task ReloadSteamChoices(Control shown, string query, SteamFilter filter, SteamSort sort, int offset, int installedOffset)
+    {
+        if (_steamReloading) return;
+        _steamReloading = true;
+        try
+        {
+            var choices = await Task.Run(() => SteamInstall.Read(CancellationToken.None));
+            if (_sensitive != shown) return;
+            _steamChoices = choices;
+            Pick(choices, query, offset, filter, sort, installedOffset);
+        }
+        catch (Exception e) { Log.Add("Steam library refresh: " + e.Message); }
+        finally { _steamReloading = false; }
+    }
+
+    private void MarkSteamInstalled(uint id, string? library)
+    {
+        if (_steamChoices is not { } choices) return;
+        var games = choices.Games.Select(g => g.Id == id ? g with { State = SteamState.Installed, Library = library } : g).ToArray();
+        _steamChoices = new InstallChoices(choices.Account, games);
     }
 
     private static Control StatRow(string label, string value)
@@ -145,215 +286,13 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
         return button;
     }
 
-    private enum SteamDownloadState { Running, Succeeded, Failed, Cancelled }
-
-    private sealed class SteamDownload(SteamGame game, SteamDrive drive)
+    private Button DownloadRow(SteamClientDownload download, Action library)
     {
-        public SteamGame Game { get; } = game;
-        public SteamDrive Drive { get; } = drive;
-        public DepotSession? Session { get; private set; }
-        public CancellationTokenSource Stop { get; } = new();
-        public SteamDownloadState State { get; set; } = SteamDownloadState.Running;
-        public string Phase { get; set; } = "Preparing…";
-        public string? Error { get; set; }
-        public double? Percent => Session?.Percent;
-        public string DisplayStatus
-        {
-            get
-            {
-                if (Error is not null) return Error;
-                if (Session?.Qr is not null) return "Scan the QR code with the Steam Mobile App";
-                if (Percent is { } percent) return $"Downloading… {percent:0}%";
-                if (Session?.Status is { } status && status is not ("Starting…" or "Failed")) return status;
-                return Phase;
-            }
-        }
-        public event Action? Changed;
-        public void Notify() => Changed?.Invoke();
-        public void Attach(DepotSession session)
-        {
-            Session = session;
-            session.Changed += OnSessionChanged;
-        }
-        public void Detach()
-        {
-            if (Session is { } session) session.Changed -= OnSessionChanged;
-        }
-        private void OnSessionChanged() => Notify();
-        public void Cancel()
-        {
-            Stop.Cancel();
-            Session?.Cancel();
-        }
-    }
-
-    private readonly Dictionary<uint, SteamDownload> _downloads = [];
-    private Control? _steamMainPage;
-    private Action? _steamHome;
-    private InstallChoices? _steamChoices;
-
-    internal DepotSession StartTestDownload(SteamGame game, SteamDrive drive, string? account = null)
-    {
-        var download = new SteamDownload(game, drive);
-        var session = new DepotSession(game, drive, account);
-        download.Attach(session);
-        _downloads[game.Id] = download;
-        return session;
-    }
-
-    private void MarkInstalled(SteamDownload download)
-    {
-        if (_steamChoices is not { } choices) return;
-        var games = choices.Games.Select(g => g.Id == download.Game.Id
-            ? g with { State = SteamState.Installed, Library = download.Drive.Library } : g).ToArray();
-        _steamChoices = new InstallChoices(choices.Account, games);
-    }
-
-    private void StartDownload(SteamGame game, SteamDrive drive, Action library, Action? previous = null)
-    {
-        if (_downloads.TryGetValue(game.Id, out var running))
-        {
-            ShowDownload(running, library, previous);
-            return;
-        }
-        var download = new SteamDownload(game, drive);
-        _downloads[game.Id] = download;
-        ShowDownload(download, library, previous);
-        _ = RunDownloadAsync(download);
-    }
-
-    private async Task RunDownloadAsync(SteamDownload download)
-    {
-        var forceQr = false;
-        try
-        {
-            await SteamDepotClient.Shared.EnsureInstalledAsync(text => { download.Phase = text; download.Notify(); }, download.Stop.Token);
-            download.Stop.Token.ThrowIfCancellationRequested();
-            while (true)
-            {
-                var saved = forceQr ? null : SteamDepotClient.SavedAccount();
-                var session = new DepotSession(download.Game, download.Drive, saved);
-                download.Detach();
-                download.Attach(session);
-                download.Error = null;
-                download.State = SteamDownloadState.Running;
-                download.Phase = saved is null ? "Connecting to Steam…" : $"Signing in as {saved}…";
-                download.Notify();
-                var outcome = await session.RunAsync();
-                if (outcome.Success)
-                {
-                    if ((session.SignedInAccount ?? saved ?? SteamDepotClient.ActiveSteamAccountName()) is { } account)
-                        SteamDepotClient.SaveAccount(account);
-                    download.State = SteamDownloadState.Succeeded;
-                    download.Phase = "Installed";
-                    MarkInstalled(download);
-                    break;
-                }
-                if (outcome.Cancelled || download.Stop.IsCancellationRequested)
-                {
-                    download.State = SteamDownloadState.Cancelled;
-                    break;
-                }
-                if (session.NeedsQr && saved is not null)
-                {
-                    SteamDepotClient.ClearSavedAccount();
-                    forceQr = true;
-                    continue;
-                }
-                download.State = SteamDownloadState.Failed;
-                download.Error = outcome.Error ?? "DepotDownloader stopped before the install finished.";
-                break;
-            }
-        }
-        catch (OperationCanceledException) { download.State = SteamDownloadState.Cancelled; }
-        catch (Exception e)
-        {
-            download.State = SteamDownloadState.Failed;
-            download.Error = e is AppProblem problem ? problem.Message : "DepotDownloader could not start. Check the connection and try again.";
-        }
-        finally
-        {
-            download.Detach();
-            _downloads.Remove(download.Game.Id);
-            download.Notify();
-            Dispatcher.UIThread.Post(() => _steamHome?.Invoke());
-        }
-    }
-
-    private void ShowDownload(SteamDownload download, Action library, Action? previous = null)
-    {
-        var qr = new QrCodeView { Width = 320, Height = 320, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = false };
-        var scan = Ui.Note("Scan the QR code with the Steam Mobile App, then confirm on your phone.");
-        scan.IsVisible = false;
-        var status = Ui.Text(download.DisplayStatus, 15, bold: true);
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, IsIndeterminate = true, Foreground = Ui.Accent, Background = Ui.Line, IsVisible = false };
-        AutomationProperties.SetName(bar, "Progress");
-        var detail = Ui.Note(download.Error ?? $"Installing {download.Game.Name} to {download.Drive.Library}");
-        var cancel = Button("Cancel", download.Cancel);
-        var shownPage = Page("Steam", $"Installing {download.Game.Name}…", library,
-            Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(qr, scan, status, bar, detail, cancel) }));
-        var attached = true;
-        var finished = false;
-        void Update()
-        {
-            if (!attached || finished) return;
-            if (download.State == SteamDownloadState.Succeeded)
-            {
-                finished = true;
-                Page("Steam", $"{download.Game.Name} is installed", Steam,
-                    Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(download.Game.Name, 16, bold: true), Ui.Text("Installed to " + download.Drive.Library, 13, Ui.Dim)) }),
-                    Button("Back to library", Steam, true));
-                return;
-            }
-            if (download.State == SteamDownloadState.Cancelled)
-            {
-                finished = true;
-                (previous ?? library)();
-                return;
-            }
-            if (download.State == SteamDownloadState.Failed)
-            {
-                finished = true;
-                var backPage = previous ?? library;
-                Page("Steam", "Couldn’t install", backPage,
-                    Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(download.Game.Name, 16, bold: true), Ui.Text(download.Error ?? "DepotDownloader stopped before the install finished.", 13, Ui.Dim)) }),
-                    Button("Try again", () => StartDownload(download.Game, download.Drive, library, previous), true),
-                    Button("Back", backPage));
-                return;
-            }
-            status.Text = download.DisplayStatus;
-            detail.Text = download.Error ?? $"Installing {download.Game.Name} to {download.Drive.Library}";
-            if (download.Session?.Qr is { } rows)
-            {
-                qr.SetRows(rows);
-                qr.IsVisible = scan.IsVisible = true;
-                bar.IsVisible = false;
-            }
-            else
-            {
-                if (qr.IsVisible) qr.IsVisible = scan.IsVisible = false;
-                bar.IsVisible = true;
-                if (download.Percent is { } percent)
-                {
-                    bar.IsIndeterminate = false;
-                    bar.Value = Math.Clamp(percent, 0, 100);
-                }
-                else bar.IsIndeterminate = true;
-            }
-        }
-        void OnChanged() => Dispatcher.UIThread.Post(Update);
-        download.Changed += OnChanged;
-        shownPage.DetachedFromVisualTree += (_, _) => { attached = false; download.Changed -= OnChanged; };
-        Update();
-    }
-
-    private Button DownloadRow(SteamDownload download, Action library)
-    {
-        var status = Ui.Text("", 13, Ui.Dim);
+        var status = Ui.Text(download.StatusText, 13, Ui.Dim);
         var percent = Ui.Text("", 13, Ui.Accent);
         percent.VerticalAlignment = VerticalAlignment.Center;
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(download.Game.Name), status } };
-        var header = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { Ui.Monogram(download.Game.Name, 34) } };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(download.Name), status } };
+        var header = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 10, Children = { Ui.Monogram(download.Name, 34) } };
         Grid.SetColumn(text, 1);
         header.Children.Add(text);
         Grid.SetColumn(percent, 2);
@@ -365,36 +304,149 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
             Content = content, Tag = Ui.Nav, Padding = new(14, 0), Margin = new(-14, 0), Background = Brushes.Transparent,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, CornerRadius = new(8)
         };
-        AutomationProperties.SetName(button, download.Game.Name);
-        button.Click += (_, _) => ShowDownload(download, library);
+        AutomationProperties.SetName(button, download.Name);
+        button.Click += (_, _) => TrackSteamInstall(download.AppId, download.Name, null, library, trigger: false);
         var attached = true;
         void Update()
         {
-            status.Text = download.DisplayStatus;
-            if (download.Session?.Qr is not null)
+            var live = SteamWatch.Downloads.FirstOrDefault(d => d.AppId == download.AppId) ?? download;
+            status.Text = live.StatusText;
+            if (live.Percent is { } value)
             {
-                bar.IsVisible = false;
-                percent.Text = "QR";
-            }
-            else if (download.Percent is { } value)
-            {
-                bar.IsVisible = true;
                 bar.IsIndeterminate = false;
                 bar.Value = Math.Clamp(value, 0, 100);
                 percent.Text = $"{value:0}%";
             }
             else
             {
-                bar.IsVisible = true;
                 bar.IsIndeterminate = true;
                 percent.Text = "";
             }
         }
         void OnChanged() => Dispatcher.UIThread.Post(() => { if (attached) Update(); });
-        download.Changed += OnChanged;
-        button.DetachedFromVisualTree += (_, _) => { attached = false; download.Changed -= OnChanged; };
+        SteamWatch.Changed += OnChanged;
+        button.DetachedFromVisualTree += (_, _) => { attached = false; SteamWatch.Changed -= OnChanged; };
         Update();
         return button;
+    }
+
+    private void StartSteamInstall(SteamGame game, SteamDrive drive, Action library, Action? previous = null) =>
+        TrackSteamInstall(game.Id, game.Name, drive, library, previous, trigger: true);
+
+    private void TrackSteamInstall(uint appId, string name, SteamDrive? drive, Action library, Action? previous = null, bool trigger = false)
+    {
+        var status = Ui.Text(trigger ? "Starting install in Steam…" : "Reading Steam download…", 16, bold: true);
+        var detail = Ui.Note(drive is null ? "Steam is installing this game." : $"Installing {name} to {drive.Library}.");
+        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Foreground = Ui.Accent, Background = Ui.Line, IsIndeterminate = true };
+        bool active = true, finished = false, polling = false, started = !trigger, triggerDone = !trigger;
+        var missing = 0;
+        var cancel = Button("Cancel", () => _ = Cancel());
+        var card = Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(status, bar, detail, cancel) });
+        var shown = Ui.Stack(host.Head("Steam", $"{(trigger ? "Installing" : "Downloading")} {name}…"), card);
+        var backTo = previous ?? library;
+
+        void Update(SteamClientDownload live)
+        {
+            if (live.Error is not null) { Fail(live.Error); return; }
+            status.Text = live.StatusText;
+            if (live.Percent is { } value)
+            {
+                bar.IsIndeterminate = false;
+                bar.Value = Math.Clamp(value, 0, 100);
+            }
+            else bar.IsIndeterminate = true;
+            detail.Text = drive is null ? "Steam is installing this game." : $"Installing {name} to {drive.Library}.";
+        }
+        void Success()
+        {
+            if (!active || finished) return;
+            finished = true;
+            active = false;
+            var libraryPath = drive?.Library ?? SteamInstall.LibraryOf(appId);
+            MarkSteamInstalled(appId, libraryPath);
+            Page("Steam", $"{name} is installed", library,
+                Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(name, 16, bold: true), Ui.Text("Steam installed the game" + (libraryPath is null ? "" : " to " + libraryPath), 13, Ui.Dim)) }),
+                Button("Back to library", library, true));
+        }
+        void Fail(string message)
+        {
+            if (!active || finished) return;
+            finished = true;
+            active = false;
+            var buttons = new List<Control>();
+            if (drive is not null) buttons.Add(Button("Try again", () => StartSteamInstall(new SteamGame(appId, name), drive, library, previous), true));
+            buttons.Add(Button("Back", backTo, drive is null));
+            Page("Steam", "Couldn’t install", backTo,
+                [Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(name, 16, bold: true), Ui.Text(message, 13, Ui.Dim)) }), .. buttons]);
+        }
+        async Task Poll()
+        {
+            if (!active || finished || polling || !triggerDone) return;
+            polling = true;
+            try
+            {
+                await SteamWatch.PollAsync();
+                if (!active || finished) return;
+                if (SteamInstall.IsInstalled(appId)) { Success(); return; }
+                var live = SteamWatch.Downloads.FirstOrDefault(d => d.AppId == appId);
+                if (live is not null) { started = true; missing = 0; Update(live); return; }
+                if (started && SteamInstall.HasManifest(appId))
+                {
+                    status.Text = "Preparing in Steam…";
+                    missing = 0;
+                    return;
+                }
+                if (started)
+                {
+                    missing++;
+                    if (missing >= 3)
+                    {
+                        var error = SteamClient.InstallError(appId);
+                        if (error is not null) Fail(error);
+                        else if (SteamInstall.IsInstalled(appId)) Success();
+                        else Fail("Steam stopped before the game was installed. Check Steam and try again.");
+                    }
+                }
+            }
+            catch (Exception e) { Log.Add("Steam download: " + e.Message); }
+            finally { polling = false; }
+        }
+        async Task Trigger()
+        {
+            try
+            {
+                if (drive is null) return;
+                await Task.Run(() => SteamClient.InstallAsync(appId, drive));
+                if (!active) return;
+                triggerDone = true;
+                started = true;
+                status.Text = "Waiting for Steam…";
+                await Poll();
+            }
+            catch (Exception e)
+            {
+                if (!active) return;
+                Fail(e is AppProblem problem ? problem.Message : "Steam couldn’t start this install.");
+            }
+        }
+        async Task Cancel()
+        {
+            if (!active || finished) return;
+            try
+            {
+                await Task.Run(() => SteamClient.CancelAsync(appId));
+                if (!active) return;
+                active = false;
+                (previous ?? library)();
+            }
+            catch (Exception e)
+            {
+                if (active) detail.Text = e is AppProblem problem ? problem.Message : "Steam couldn’t cancel this download.";
+            }
+        }
+        shown.DetachedFromVisualTree += (_, _) => active = false;
+        Show(backTo, shown, () => _ = Poll());
+        if (trigger) _ = Trigger(); else _ = Poll();
     }
 
     internal void Pick(InstallChoices choices, string query = "", int offset = 0,
@@ -462,7 +514,7 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
             };
             if (game.CanInstall)
             {
-                var drives = SteamDepotClient.Drives();
+                var drives = SteamFolders.Drives();
                 if (drives.Count == 0) rows.Add(Ui.Note("No drives were found to install to."));
                 else
                 {
@@ -478,20 +530,25 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
                     rows.Add(Button("Install", () =>
                     {
                         if (Settings.SteamInstallEnabled)
-                            StartDownload(game, drives[selectedDrive],
+                            StartSteamInstall(game, drives[selectedDrive],
                                 () => Pick(current(), currentQuery, offset, filter, sort, installedOffset),
                                 () => Details(game, selectedDrive));
                     }, true));
-                    rows.Add(Ui.Note("Scan a QR code once with the Steam Mobile App. Atlas remembers the login on this device. No Steam password is needed and the Steam client stays closed."));
+                    rows.Add(Ui.Note("Steam installs this game in the background using your signed-in Steam client. You don’t need to touch Steam, and closing Atlas won’t stop the download."));
                 }
             }
-            else if (game.State == SteamState.Pending) rows.Add(Ui.Note("Steam is downloading this game."));
+            else if (game.State == SteamState.Pending)
+            {
+                if (SteamWatch.Downloads.FirstOrDefault(d => d.AppId == game.Id) is { } live)
+                    rows.Add(Button("View download", () => TrackSteamInstall(game.Id, game.Name, null, Again, () => Details(game, selectedDrive), trigger: false), true));
+                rows.Add(Ui.Note("Steam is installing this game."));
+            }
             else if (game.State == SteamState.Installed)
             {
                 var library = () => Pick(new InstallChoices(choices.Account, (_steamChoices ?? choices).Games.Where(g => g.Id != game.Id).ToArray()),
                     currentQuery, offset, filter, sort, installedOffset);
                 rows.Add(Button("Uninstall", () => ConfirmUninstall(game, () => Details(game, selectedDrive), library)));
-                rows.Add(Ui.Note("Removes the game files and Steam’s install record from this PC. Saves and screenshots stay in Steam."));
+                rows.Add(Ui.Note("Steam removes the game and its install record from this PC. Saves and screenshots stay in Steam."));
             }
             var page = Page(game.Name, $"Steam app {game.Id}", Again, [.. rows]);
             _ = LoadDlcAsync(game, dlcPanel, page);
@@ -503,11 +560,12 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
             var choicesNow = current();
             var installedGames = choicesNow.Select(currentQuery, SteamFilter.Installed, sort);
             var notInstalled = choicesNow.Select(currentQuery, SteamFilter.NotInstalled, sort);
-            var pendingGames = notInstalled.Where(g => g.State == SteamState.Pending).ToArray();
-            var missingGames = notInstalled.Where(g => g.State == SteamState.Missing && !_downloads.ContainsKey(g.Id)).ToArray();
-            var activeDownloads = _downloads.Values
-                .Where(d => currentQuery.Length == 0 || d.Game.Name.Contains(currentQuery, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(d => d.Game.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var activeDownloads = SteamWatch.Downloads
+                .Where(d => currentQuery.Length == 0 || d.Name.Contains(currentQuery, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(d => d.Active).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var activeIds = activeDownloads.Select(d => d.AppId).ToHashSet();
+            var pendingGames = notInstalled.Where(g => g.State == SteamState.Pending && !activeIds.Contains(g.Id)).ToArray();
+            var missingGames = notInstalled.Where(g => g.State == SteamState.Missing && !activeIds.Contains(g.Id)).ToArray();
             if (installedGames.Length == 0) installedOffset = 0;
             else if (installedOffset >= installedGames.Length) installedOffset = ((installedGames.Length - 1) / size) * size;
             if (missingGames.Length == 0) offset = 0;
@@ -521,7 +579,7 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
                 any = true;
                 var rows = new List<Control>();
                 foreach (var download in activeDownloads) rows.Add(DownloadRow(download, Again));
-                foreach (var game in pendingGames) rows.Add(SteamGameRow(game, "Steam is downloading this game", () => Details(game)));
+                foreach (var game in pendingGames) rows.Add(SteamGameRow(game, "Steam is installing this game", () => Details(game)));
                 body.Children.Add(Ui.Head($"Downloading · {rows.Count}"));
                 body.Children.Add(Ui.CardOf(rows));
             }
@@ -617,10 +675,25 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
         var sub = $"{total} game{(total == 1 ? "" : "s")} · {installed} installed" + (pending > 0 ? $" · {pending} pending" : "");
         var header = host.HeadWith is { } headWith ? headWith("Steam", sub, searchButton) : host.Head("Steam", sub);
         var shown = Ui.Stack([header, .. content]);
-        Show(back, shown);
+        var renderedKeys = string.Join(",", SteamWatch.Downloads.Select(d => d.AppId).OrderBy(x => x));
+        void WatchChanged() => Dispatcher.UIThread.Post(() =>
+        {
+            if (_sensitive != shown) return;
+            var keys = string.Join(",", SteamWatch.Downloads.Select(d => d.AppId).OrderBy(x => x));
+            if (keys == renderedKeys) return;
+            renderedKeys = keys;
+            _ = ReloadSteamChoices(shown, currentQuery, filter, sort, offset, installedOffset);
+        });
+        SteamWatch.Changed += WatchChanged;
+        Show(back, shown, () => _ = SteamWatch.PollAsync());
         _steamMainPage = shown;
         _steamHome = Again;
-        shown.DetachedFromVisualTree += (_, _) => { if (_steamMainPage == shown) { _steamMainPage = null; _steamHome = null; } };
+        shown.DetachedFromVisualTree += (_, _) =>
+        {
+            SteamWatch.Changed -= WatchChanged;
+            if (_steamMainPage == shown) { _steamMainPage = null; _steamHome = null; }
+        };
+        _ = SteamWatch.PollAsync();
     }
 
     private async Task LoadDlcAsync(SteamGame game, StackPanel panel, Control page)
@@ -649,13 +722,13 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
 
     private async Task UninstallGame(SteamGame game, Action previous, Action library)
     {
-        var busy = Ui.Stack(host.Head("Steam", $"Uninstalling {game.Name}…"), Ui.Note("Atlas is removing the game files from this PC."));
+        var busy = Ui.Stack(host.Head("Steam", $"Uninstalling {game.Name}…"), Ui.Note("Steam is removing the game from this PC."));
         var left = false;
         busy.DetachedFromVisualTree += (_, _) => left = true;
         Show(() => { }, busy);
         try
         {
-            await Task.Run(() => SteamInstall.Uninstall(game));
+            await Task.Run(() => SteamClient.UninstallAsync(game));
             if (left) return;
             Page("Steam", $"{game.Name} was uninstalled", library,
                 Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(game.Name, 16, bold: true), Ui.Text("Removed from this PC", 13, Ui.Dim)) }),
@@ -664,7 +737,7 @@ internal sealed partial class OptionalApps(PageHost host, Action back, Action<Ap
         catch (Exception e)
         {
             if (left) return;
-            var message = e is AppProblem problem ? problem.Message : "Close the game and Steam, then try again.";
+            var message = e is AppProblem problem ? problem.Message : "Steam couldn’t remove the game. Try again.";
             Page("Steam", "Couldn’t uninstall", previous,
                 Ui.CardOf(new Border { Padding = new(0, 12), Child = Ui.Stack(Ui.Text(game.Name, 16, bold: true), Ui.Text(message, 13, Ui.Dim)) }),
                 Button("Try again", () => _ = UninstallGame(game, previous, library), true),

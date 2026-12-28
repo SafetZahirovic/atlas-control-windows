@@ -10,31 +10,51 @@ internal sealed class BackgroundPad : IDisposable
     private readonly Lock _gate = new();
     private CancellationTokenSource? _stop;
     private Task? _reader;
+    private FileStream? _stream;
     private PadState? _latest;
+    private DateTime _retry = DateTime.MinValue;
     public PadState? Latest { get { lock (_gate) return _latest; } }
+    public bool Enabled { get { lock (_gate) return _reader is { IsCompleted: false }; } }
 
     // Called on mode changes and every two seconds to retry after a disconnect.
     public void Enable(bool enabled)
     {
         if (!enabled) { Dispose(); return; }
-        if (_reader is { IsCompleted: false }) return;
-        _stop?.Dispose();
-        _stop = new();
-        var token = _stop.Token;
-        _reader = Task.Run(() => Read(token));
+        lock (_gate)
+        {
+            if (_reader is { IsCompleted: false }) return;
+            if (DateTime.UtcNow < _retry) return;
+            _stop?.Dispose();
+            _stop = new();
+            var token = _stop.Token;
+            _reader = Task.Run(() => Read(token));
+        }
     }
 
     private async Task Read(CancellationToken token)
     {
+        FileStream? stream = null;
         try
         {
             var (handle, length) = Hid.Open("vid_0502&pid_f901&ig_",
                 (caps, _) => caps[0] == 5 && caps[1] == 1 && caps[2] == 15 ? 15 : 0, true, readOnly: true);
-            using var stream = new FileStream(handle, FileAccess.Read, 0, true);
-            var data = new byte[length];
-            while (await stream.ReadAsync(data, token) == length)
+            stream = new FileStream(handle, FileAccess.Read, 0, true);
+            lock (_gate)
             {
+                if (token.IsCancellationRequested) return;
+                _stream = stream;
+            }
+            var data = new byte[length];
+            while (!token.IsCancellationRequested)
+            {
+                var got = await stream.ReadAsync(data, token);
+                if (token.IsCancellationRequested) return;
+                if (got == 0) { await Task.Delay(100, token); continue; }
+                if (got != length) continue;
                 var pad = Decode(data);
+                if (pad is { } active && (active.Buttons != 0 || Math.Abs(active.LeftX) > .6f || Math.Abs(active.LeftY) > .6f
+                    || Math.Abs(active.RightX) > .6f || Math.Abs(active.RightY) > .6f || active.LeftTrigger > .5f || active.RightTrigger > .5f))
+                    InputWatch.Saw();
                 lock (_gate)
                 {
                     if (token.IsCancellationRequested) return;
@@ -43,20 +63,44 @@ internal sealed class BackgroundPad : IDisposable
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or ObjectDisposedException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            if (!token.IsCancellationRequested) Log.Add($"Atlas gamepad: {e.Message}");
+            if (!token.IsCancellationRequested)
+            {
+                Log.Add($"Atlas gamepad: {e.Message}");
+                lock (_gate) _retry = DateTime.UtcNow.AddMilliseconds(500);
+            }
         }
-        finally { lock (_gate) if (!token.IsCancellationRequested) _latest = null; }
+        finally
+        {
+            stream?.Dispose();
+            lock (_gate)
+            {
+                if (ReferenceEquals(_stream, stream)) _stream = null;
+                if (!token.IsCancellationRequested)
+                {
+                    _latest = null;
+                    _retry = DateTime.UtcNow.AddMilliseconds(500);
+                }
+            }
+        }
     }
 
     public void Dispose()
     {
-        _stop?.Cancel();
-        _stop?.Dispose();
-        _stop = null;
-        _reader = null;
-        lock (_gate) _latest = null;
+        FileStream? stream;
+        lock (_gate)
+        {
+            _latest = null;
+            _retry = DateTime.MinValue;
+            _stop?.Cancel();
+            stream = _stream;
+            _stream = null;
+            _stop?.Dispose();
+            _stop = null;
+            _reader = null;
+        }
+        stream?.Dispose();
     }
 
     // The Acer gamepad report has four unsigned axes, one shared trigger axis,

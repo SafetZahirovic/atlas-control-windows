@@ -72,7 +72,10 @@ internal static class SteamCatalog
                     var title = Field(common, "name")?.ToString();
                     if (string.IsNullOrWhiteSpace(title)) return;
                     var (minutes, last) = history.GetValueOrDefault(id);
-                    games[id] = new(id, title, SteamState.Missing, minutes, last, Number(common, "steam_release_date"), Field(common, "installdir")?.ToString());
+                    var config = Field(data, "config");
+                    var folder = Field(config, "installdir")?.ToString();
+                    if (string.IsNullOrWhiteSpace(folder)) folder = Field(common, "installdir")?.ToString();
+                    games[id] = new(id, title, SteamState.Missing, minutes, last, Number(common, "steam_release_date"), folder);
                 });
             }
             catch (Exception e) when (e is IOException or InvalidDataException or ArgumentException or OverflowException)

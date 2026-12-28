@@ -42,6 +42,8 @@ internal static class Native
     [DllImport("user32")] public static extern nint DispatchMessageW(ref Msg m);
     [DllImport("user32", SetLastError = true)] public static extern bool RegisterHotKey(nint hwnd, int id, uint mods, uint key);
     [DllImport("user32", SetLastError = true)] public static extern bool RegisterRawInputDevices(RawDevice[] d, uint n, uint size);
+    [DllImport("user32", SetLastError = true)] public static extern nint RegisterPowerSettingNotification(nint hwnd, ref Guid guid, uint flags);
+    [DllImport("user32", SetLastError = true)] public static extern bool UnregisterPowerSettingNotification(nint handle);
     [DllImport("user32")] public static extern uint GetRawInputData(nint raw, uint cmd, byte[]? data, ref uint size, uint header);
     [DllImport("user32")] public static extern uint GetRawInputDeviceList([Out] RawDeviceItem[]? list, ref uint n, uint size);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint GetRawInputDeviceInfoW(nint device, uint cmd, char[]? data, ref uint size);

@@ -75,6 +75,20 @@ internal static class SteamInstall
 
     private static string Manifest(string root, uint id) => Path.Combine(root, "steamapps", $"appmanifest_{id}.acf");
 
+    internal static bool HasManifest(uint id) => Libraries().Any(root => File.Exists(Manifest(root, id)));
+
+    internal static bool IsInstalled(uint id) => LibraryOf(id) is not null;
+
+    internal static string? LibraryOf(uint id)
+    {
+        foreach (var root in Libraries())
+        {
+            var path = Manifest(root, id);
+            if (File.Exists(path) && State(path) == SteamState.Installed) return root;
+        }
+        return null;
+    }
+
     public static void Uninstall(SteamGame game) => UninstallIn(Libraries(), game);
 
     internal static void UninstallIn(string[] libraries, SteamGame game)

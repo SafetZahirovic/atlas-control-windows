@@ -104,6 +104,7 @@ internal static class OptiPackage
 
     public static IEnumerable<string> Libraries()
     {
+        if (!OperatingSystem.IsWindows()) return [];
         if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is not string steam) return [];
         steam = Path.GetFullPath(steam);
         var file = Path.Combine(steam, "steamapps", "libraryfolders.vdf");

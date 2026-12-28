@@ -28,6 +28,15 @@ public sealed class PowerSettings
     public int? DiscordVolume { get; set; }
     public int? OtherAppsVolume { get; set; }
     public bool SteamInstallEnabled { get; set; }
+    /// <summary>While a game downloads, keep the device awake at the lowest watts with the screen off.</summary>
+    public bool DownloadModeEnabled { get; set; }
+    /// <summary>What Windows had for sleep and the power button before download mode changed them.</summary>
+    public uint[]? DownloadSleepBefore { get; set; }
+    public uint[]? DownloadButtonBefore { get; set; }
+    /// <summary>The screen brightness to put back if Atlas stops while the screen is darkened for download mode.</summary>
+    public int? DownloadBrightnessBefore { get; set; }
+    /// <summary>The lights to put back if Atlas stops while Download Mode turns them off.</summary>
+    public LightSettings? DownloadLightsBefore { get; set; }
     public PowerChoice Choice { get; set; }
     /// <summary>The mode while a TV or monitor is connected. None is the same as without it.</summary>
     public PowerChoice Docked { get; set; }
@@ -99,12 +108,20 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
     private bool? _charging;
     private DateTime _plugged;
     private bool _doubt;
+    private bool _downloading;
+    private PowerValues? _downloadBefore;
 
     public string? Choose(PowerChoice choice, int steady, int brief)
     {
         lock (_lock)
         {
             if (!PowerPlan.Allowed(steady, brief)) return "These watts are not allowed";
+            if (_downloading)
+            {
+                (settings.Choice, settings.Steady, settings.Short) = (choice, steady, brief);
+                save();
+                return null;
+            }
             if (settings.StockMode is null)
             {
                 if (device.Read()?.Mode is not { } mode || device.OwnLimits() is not { } own) return "The power controller can't be read";
@@ -131,6 +148,45 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
         return wrong;
     }
 
+    /// <summary>The lowest watts while a game downloads with the screen off. Puts the chosen mode back afterwards.</summary>
+    public string? SetDownloading(bool on)
+    {
+        lock (_lock)
+        {
+            if (_downloading == on) return null;
+            if (on)
+            {
+                var before = device.Read();
+                if (before is null) return "The power controller can't be read";
+                var wrong = Set((PowerPlan.Lowest, PowerPlan.Lowest));
+                if (wrong is not null) return wrong;
+                _downloadBefore = before;
+                _downloading = true;
+                log($"Download mode: {PowerPlan.Lowest} W");
+                return null;
+            }
+            _downloading = false;
+            var saved = _downloadBefore;
+            _downloadBefore = null;
+            if (settings.Choice != PowerChoice.None)
+            {
+                var gone = Set(PowerPlan.Watts(settings.Active, device.Charging, settings.Steady, settings.Short));
+                log($"Download mode ended: {settings.Active} {gone ?? "done"}");
+                return gone;
+            }
+            if (saved is { Mode: { } mode, SteadyWatts: { } steady, ShortWatts: { } brief })
+            {
+                var wrong = device.SetLimits(steady, brief);
+                if (wrong is null && mode != PowerMode.Custom) wrong = device.SetMode(mode);
+                _set = null;
+                log($"Download mode ended: put the device back to {mode} {steady}/{brief}");
+                return wrong;
+            }
+            log("Download mode ended");
+            return null;
+        }
+    }
+
     /// <summary>To call every few seconds.</summary>
     public void Check(DateTime now)
     {
@@ -138,6 +194,7 @@ public sealed class PowerKeeper(IPowerDevice device, PowerSettings settings, Act
         {
             var woke = _last is { } last && now - last > TimeSpan.FromSeconds(30);
             _last = now;
+            if (_downloading) return;
             var charging = device.Charging;
             settings.IsDocked = device.Docked;
             if (_charging is { } before && before != charging) _plugged = now;

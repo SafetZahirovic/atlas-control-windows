@@ -15,9 +15,13 @@ internal static class PowerPlans
     public static uint[]? Boost => Read(Cpu, Boosting);
     public static string? SetBoost(uint[] to) => Write(Cpu, Boosting, to);
     private static readonly Guid Video = new("7516b95f-f776-4464-8c53-06167f40cc99"), ScreenOff = new("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e"), Sleeping = new("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
+    private static readonly Guid Buttons = new("4f971e89-eebd-4455-a8de-9e59040e7347"), PowerButton = new("7648efa3-dd9c-4e3e-b566-50f929386280");
     /// <summary>Seconds until the screen goes off, and until it sleeps. 0 is never.</summary>
     public static (uint[] Screen, uint[] Sleep)? Times => Read(Video, ScreenOff) is { } screen && Read(Sleep, Sleeping) is { } sleep ? (screen, sleep) : null;
     public static string? SetTimes(bool screen, uint[] to) => screen ? Write(Video, ScreenOff, to) : Write(Sleep, Sleeping, to);
+    /// <summary>What the power button does: 0 nothing, 1 sleep, 2 hibernate, 3 shut down, 4 turn off the display.</summary>
+    public static uint[]? PowerButtonAction => Read(Buttons, PowerButton);
+    public static string? SetPowerButtonAction(uint[] to) => Write(Buttons, PowerButton, to);
     public static uint[]? Hibernate => Read(Sleep, Hibernating);
     public static string? SetHibernate(uint[] to) => Write(Sleep, Hibernating, to);
 

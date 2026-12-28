@@ -102,17 +102,26 @@ public static class PadPlan
         {
             if (!Allowed(f, v)) throw new ArgumentOutOfRangeException(nameof(values), $"{f} {v}");
             var at = Place(f);
-            p[at] = (byte)v;
             if (IsButton(f))
             {
-                // Works as another button or key, without rapid fire
-                p[at - 2] = (byte)(p[at - 2] & ~1 | 4);
-                p.AsSpan(at + 1, 4).Clear();
-                if (PadKeys.Parts(v) is { } keys) for (var i = 0; i < keys.Length; i++) p[at + i] = (byte)keys[i].Code;
+                // Index 1 uses the button/key mapping rather than the M1/M2 macro. Map without rapid fire,
+                // and clear an active macro so a leftover A/B macro cannot keep running instead.
+                var start = at - 3;
+                p[start] = 1;
+                p[start + 1] = (byte)(p[start + 1] & ~1 | 4);
+                p[start + 2] = 0;
+                p[start + 3] = (byte)v;
+                p.AsSpan(start + 4, 4).Clear();
+                if (PadKeys.Parts(v) is { } keys) for (var i = 0; i < keys.Length; i++) p[start + 3 + i] = (byte)keys[i].Code;
+                if (f is PadField.M1 or PadField.M2) p[start + 8] = 0;
             }
-            else if (f is PadField.LeftStickDead or PadField.RightStickDead or PadField.LeftStickFull or PadField.RightStickFull) p[at - 1] = 1;
-            else if (f is PadField.LeftTriggerStart or PadField.RightTriggerStart) p[at - 2] |= 2;
-            else if (f is PadField.LeftTriggerFull or PadField.RightTriggerFull) p[at - 3] |= 2;
+            else
+            {
+                p[at] = (byte)v;
+                if (f is PadField.LeftStickDead or PadField.RightStickDead or PadField.LeftStickFull or PadField.RightStickFull) p[at - 1] = 1;
+                else if (f is PadField.LeftTriggerStart or PadField.RightTriggerStart) p[at - 2] |= 2;
+                else if (f is PadField.LeftTriggerFull or PadField.RightTriggerFull) p[at - 3] |= 2;
+            }
         }
         return p;
     }
@@ -124,7 +133,7 @@ public static class PadPlan
         var p = (byte[])plan.Clone();
         foreach (var f in fields)
         {
-            var (at, count) = IsButton(f) ? (Place(f) - 3, 8) : (Place(f), 1);
+            var (at, count) = !IsButton(f) ? (Place(f), 1) : f is PadField.M1 or PadField.M2 ? (Place(f) - 3, 9) : (Place(f) - 3, 8);
             original.AsSpan(at, count).CopyTo(p.AsSpan(at));
         }
         return p;
@@ -137,7 +146,7 @@ public static class PadPlan
     /// <summary>The writes that turn one plan into another. Only parts this app knows can be written.</summary>
     public static IEnumerable<byte[]> Changes(byte[] from, byte[] to)
     {
-        (int At, int Count)[] parts = [(Motors, 2), .. Enumerable.Range(0, 12).Select(i => (Keys + i * 8, 8)), (M1, 8), (M2, 8), (Triggers, 15), (Triggers + 15, 15), (Sticks, 16), (Sticks + 16, 16)];
+        (int At, int Count)[] parts = [(Motors, 2), .. Enumerable.Range(0, 12).Select(i => (Keys + i * 8, 8)), (M1, 9), (M2, 9), (Triggers, 15), (Triggers + 15, 15), (Sticks, 16), (Sticks + 16, 16)];
         return parts.Where(p => !from.AsSpan(p.At, p.Count).SequenceEqual(to.AsSpan(p.At, p.Count))).Select(p => PadMessage.Make(0x21, p.At, p.Count, to.AsSpan(p.At, p.Count)));
     }
 

@@ -6,6 +6,7 @@
 - [Fans](#fans)
 - [CPU boost](#cpu-boost)
 - [Battery charge limit](#battery-charge-limit)
+- [Download mode](#download-mode)
 
 ## Power modes
 
@@ -65,3 +66,20 @@ Quiet and Balance follow what the device's own modes do under load. When it is c
 ## Battery charge limit
 
 Stops charging at 60 to 95 %, or not at all. Charging starts again 5 % below your limit.
+
+## Download mode
+
+While a game is downloading, turn this on to keep the Atlas awake even when Windows would normally sleep. It works for Steam client installs, and downloads from other launchers such as EA app, Epic Games, Battle.net, Ubisoft Connect, GOG Galaxy, Riot Client, Rockstar Games, Microsoft Store and Amazon Games.
+
+When the display would go off or the device would sleep, Atlas intercepts it:
+
+- It drops to the lowest power limit, 8 W.
+- While a download runs, the power button is temporarily set to do nothing, the automatic sleep timer is paused, and display sleep is held off. All are restored afterwards.
+- Pressing the power button shows a full-screen download splash with the game and its progress for 5 seconds.
+- Then Atlas covers the screen in black and lowers the brightness to its darkest setting, but the device does not sleep. The download keeps running.
+
+Pressing the power button, Guide, A or any normal input wakes the screen to the download splash without a lock screen, restores brightness and shows progress again for 5 seconds before the screen goes dark. Stick drift and triggers do not wake it.
+
+The splash shows the game's Steam artwork, progress, the queue, and a system strip with the time, battery, power limit, temperature, fan and network speed. On the splash screen, press any button four times within about 3 seconds — controller, keyboard, mouse or power — to leave Download Mode for this download. The four dots show each press and reset if you pause. Leaving restores normal brightness, sleep and the power button; the download keeps running in the background and Download Mode arms again on the next download (or after turning it off and on).
+
+When the download finishes while the screen is dark, a short completion screen appears, then Atlas restores normal brightness/lights/power and puts the device to sleep automatically. Pressing a button on the completion screen cancels sleep and returns to the desktop. Close Atlas and the Steam download keeps running in the background; open Atlas again and it picks the download back up. When the download finishes, Atlas lets normal sleep work again. You can turn this off in **Power → Download mode**, which also has a **Leave Download Mode** button.

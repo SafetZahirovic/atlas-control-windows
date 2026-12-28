@@ -9,6 +9,12 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--watchdog", var watchdogPid] && int.TryParse(watchdogPid, out var pid)) return Watchdog.Run(pid);
+        if (args is ["--exit"])
+        {
+            Watchdog.SignalExit();
+            return 0;
+        }
         if (args is ["--check", var file, ..]) return Check.Run(file);
         // The test report without opening anything
         if (args is ["--report", var to])
@@ -52,6 +58,7 @@ internal static class Program
         using var one = new Mutex(true, LauncherCall.RunningName, out var first);
         if (!first) return 0;
         Log.Keep(Log.Usual);
+        Watchdog.Start();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Add($"Crash: {e.ExceptionObject}");
         return Build().StartWithClassicDesktopLifetime(args);
     }

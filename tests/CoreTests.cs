@@ -1026,9 +1026,28 @@ public class CoreTests
         foreach (var f in Enum.GetValues<PadField>().Where(f => f <= PadField.Y)) Assert.Equal(PadPlan.Name(f), PadPlan.NameOf(PadPlan.Get(p, f)));
         Assert.Equal(["Nothing", "Nothing"], new[] { PadField.M1, PadField.M2 }.Select(f => PadPlan.NameOf(PadPlan.Get(p, f))));
         Assert.Equal([1, 1, 5, 100, 5, 100, 0, 100, 0, 100], Enum.GetValues<PadField>().Where(f => f > PadField.M2).Select(f => PadPlan.Get(p, f)));
-        p[524 + 30] = 9;
+        p[58] = 9;
+        p[186] = 9;
+        p[554] = 9;
         Assert.False(PadPlan.IsKnown(p));
         Assert.Throws<InvalidDataException>(() => PadPlan.Edit(p, []));
+    }
+
+    [Fact]
+    public void Unusual_controller_values_are_still_understood()
+    {
+        var p = RealPlan();
+        p[34] = 255;
+        p[58 + 1] = 20;
+        p[554 + 1] = 7;
+        p[524 + 30] = 9;
+        Assert.Null(PadPlan.Problem(p));
+        Assert.True(PadPlan.IsKnown(p));
+        Assert.Equal(100, PadPlan.Get(p, PadField.VibrationLeft));
+        var after = PadPlan.Edit(p, new Dictionary<PadField, int> { [PadField.LeftStickDead] = 12 });
+        Assert.Equal(12, PadPlan.Get(after, PadField.LeftStickDead));
+        Assert.Contains("sections are not where expected", PadPlan.Problem(new byte[PadPlan.Length]));
+        Assert.Contains("instead of", PadPlan.Problem(new byte[10]));
     }
 
     [Fact]

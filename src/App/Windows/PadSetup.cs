@@ -43,7 +43,9 @@ internal static class PadSetup
             all.AddRange(line.Ask(PadPlan.Ask(at, count), r => PadPlan.Answer(r, at, count)) ?? throw new IOException("the controller doesn't answer"));
         }
         var plan = all.ToArray();
-        return PadPlan.IsKnown(plan) ? plan : throw new InvalidDataException("unknown layout of the controller's settings");
+        return PadPlan.Problem(plan) is { } why
+            ? throw new InvalidDataException($"unknown layout of the controller's settings: {why}")
+            : plan;
     }
 
     /// <summary>For the test report. Changes nothing.</summary>

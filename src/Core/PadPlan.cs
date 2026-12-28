@@ -59,21 +59,34 @@ public static class PadPlan
 
     public static bool Allowed(PadField f, int value) => Enum.IsDefined(f) && (IsButton(f) ? Targets.Any(t => t.Code == value) || PadKeys.Parts(value) is not null : value >= Range(f).Least && value <= Range(f).Most);
 
-    /// <summary>False when this isn't the known layout. Then nothing is written.</summary>
-    public static bool IsKnown(ReadOnlySpan<byte> p)
+    private static readonly int[] Blocks =
+    [
+        .. Enumerable.Range(0, 12).Select(i => Keys + i * 8),
+        M1, M2, Triggers, Triggers + 15, Sticks, Sticks + 16
+    ];
+
+    /// <summary>Why this isn't the known layout, or null when it is. Values can differ with older profiles.</summary>
+    public static string? Problem(ReadOnlySpan<byte> p)
     {
-        if (p.Length != Length || p[Motors] > 100 || p[Motors + 1] > 100) return false;
-        for (var i = 0; i < 12; i++) if (p[Keys + i * 8] != 1 || p[Keys + i * 8 + 1] > 15) return false;
-        foreach (var at in new[] { M1, M2 }) if (p[at] != 1 || p[at + 1] > 15) return false;
-        foreach (var at in new[] { Triggers, Triggers + 15 }) if (p[at] != 1 || p[at + 1] > 15 || p[at + 3] > 100 || p[at + 4] > 100) return false;
-        foreach (var at in new[] { Sticks, Sticks + 16 }) if (p[at] != 1 || p[at + 1] > 1 || p[at + 2] > 100 || p[at + 9] > 1 || p[at + 10] > 100) return false;
-        return true;
+        if (p.Length != Length) return $"the settings are {p.Length} bytes instead of {Length}";
+        var missing = new List<int>();
+        foreach (var at in Blocks) if (p[at] != 1) missing.Add(at);
+        return missing.Count <= 2 ? null :
+            $"{missing.Count} of {Blocks.Length} sections are not where expected (at {string.Join(", ", missing.Take(5))})";
     }
+
+    /// <summary>False when this isn't the known layout. Then nothing is written.</summary>
+    public static bool IsKnown(ReadOnlySpan<byte> p) => Problem(p) is null;
 
     public static int Get(ReadOnlySpan<byte> p, PadField f)
     {
         var at = Place(f);
-        if (!IsButton(f) || p[at + 1] == 0) return p[at];
+        if (!IsButton(f))
+        {
+            var (least, most) = Range(f);
+            return Math.Clamp(p[at], least, most);
+        }
+        if (p[at + 1] == 0) return p[at];
         // More than one: held keys and a key, the way this app writes them
         var codes = p.Slice(at, 5).ToArray().Where(c => c != 0).Select(c => (int)c).ToArray();
         var all = codes.Length <= 4 ? PadKeys.Make(codes[^1], codes[..^1]) : 0;

@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.5
+
+- **Fixed controller options on more Atlas 8 units.** The Button, Vibration, Sticks and Triggers pages could say the controller didn't answer or show "unknown layout of the controller's settings" when a valid controller profile contained unusual values. Atlas now accepts those profiles, clamps values safely for display and reports exactly which section is wrong if a future firmware really uses a different layout.
+
 ## 0.1.4
 
 - **Discord in the panel, optional.** Turn on **Discord** in **Y → Tabs**. Atlas explains that it uses Vesktop, a separate client, and asks before installing it; turning Discord off removes Vesktop and its data again. Scan one QR code with the Discord mobile app to sign in. Atlas suppresses Discord's background passkey prompt, so Windows won't ask you to choose a passkey. Browse servers and channels, read and write messages, join voice channels and use mute, deafen and leave-call controls. An audio balance card sets Discord's volume and the level of the other apps separately. Calls keep running when the panel closes.

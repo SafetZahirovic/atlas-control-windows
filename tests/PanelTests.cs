@@ -15,23 +15,25 @@ public class PanelTests
 
     private static Task Run(Func<PanelView, Window, Task> test, IMachine? machine = null) => Session.Dispatch(async () =>
     {
+        SteamDlcCatalog.Override = _ => Task.FromResult<SteamDlc[]>([]);
         var view = new PanelView(machine ?? new ExampleMachine());
         var window = new Window { Width = 1280, Height = 800, Content = view, Background = Brush.Parse("#2F6F73") };
         window.Show();
         view.SlideIn();
-        await Settle(400);
+        await Settle(300);
         await test(view, window);
         window.Close();
         return true;
     }, CancellationToken.None);
 
-    private static async Task Settle(int ms = 80)
+    private static async Task Settle(int ms = 40)
     {
-        for (var end = Environment.TickCount64 + ms; Environment.TickCount64 < end;)
+        for (var end = Environment.TickCount64 + ms; ; )
         {
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            await Task.Delay(15);
+            if (Environment.TickCount64 >= end) break;
+            await Task.Delay(4);
         }
     }
 
@@ -42,6 +44,564 @@ public class PanelTests
     }
 
     private static string AllText(Visual v) => string.Join("\n", v.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+
+    [Fact]
+    public async Task Optional_install_shows_drive_picker_and_steam_sign_in()
+    {
+        var machine = new ExampleMachine();
+        machine.PowerSettings.SteamInstallEnabled = true;
+        var oldDrives = SteamDepotClient.DriveOverride;
+        var oldSkip = SteamDepotClient.SkipSetup;
+        SteamDepotClient.SkipSetup = true;
+        SteamDepotClient.DriveOverride =
+        [
+            new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 117L << 30),
+            new("D:", "Games", @"D:\SteamLibrary", false, 143L << 30),
+            new("E:", "SteamLibrary", @"E:\SteamLibrary", true, 48L << 30)
+        ];
+        try
+        {
+            await Run(async (view, window) =>
+            {
+                AppRequest? request = null;
+                view.AppAsked += r => request = r;
+                view.Apps.Pick(new InstallChoices(42, [new(620, "Portal 2"), new(400, "Portal")]));
+                await Settle();
+                Picture(window, "SteamPicker");
+                var game = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal 2");
+                game.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Assert.Contains("Install to", AllText(view));
+                Assert.Contains("C: Local disk", AllText(view));
+                Assert.Contains("D: Games", AllText(view));
+                Assert.Contains("E: SteamLibrary", AllText(view));
+                Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
+                Assert.Contains("Scan a QR code once with the Steam Mobile App", AllText(view));
+                Assert.DoesNotContain("Install with Steam", AllText(view));
+                var drive = view.GetVisualDescendants().OfType<Button>().First(b => (Avalonia.Automation.AutomationProperties.GetName(b) ?? "").StartsWith("D:"));
+                drive.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Picture(window, "SteamDetails");
+                var install = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
+                install.Focus();
+                view.Press(Pad.A);
+                await Settle(200);
+                Assert.DoesNotContain("Steam account", AllText(view));
+                Assert.DoesNotContain("Steam password", AllText(view));
+                Assert.DoesNotContain("Your Steam username", AllText(view));
+                Assert.Null(request);
+                view.Press(Pad.B);
+                await Settle(200);
+                Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
+                await view.SlideOut();
+                Assert.DoesNotContain("Portal", AllText(view));
+            }, machine);
+        }
+        finally
+        {
+            SteamDepotClient.DriveOverride = oldDrives;
+            SteamDepotClient.SkipSetup = oldSkip;
+        }
+    }
+
+    [Fact]
+    public Task Discord_sections_call_controls_and_logout_work_with_controller() => Run(async (view, window) =>
+    {
+        using var data = System.Text.Json.JsonDocument.Parse("""
+            {"signedIn":true,"name":"Test user","selfMuted":true,"selfDeafened":false,"serverMuted":false,
+             "voice":{"id":"123","name":"Game night","participants":[
+                {"id":"me","name":"Test user","self":true,"muted":true,"deafened":false,"speaking":false},
+                {"id":"friend","name":"Alex","self":false,"muted":false,"deafened":false,"speaking":true}]},
+             "guilds":[{"id":"42","name":"Test server"}]}
+            """);
+        view.Apps.DiscordHome(data.RootElement);
+        await Settle(40);
+        Assert.Contains("Test user · In a call", AllText(view));
+        Assert.Contains("Servers (1)", AllText(view));
+        Assert.Contains("Direct messages", AllText(view));
+        Assert.Contains("Audio balance", AllText(view));
+        Assert.Contains("Account and audio settings", AllText(view));
+        Assert.Contains("Game night", AllText(view));
+        Assert.Contains("Test user (you)", AllText(view));
+        Assert.Contains("Alex", AllText(view));
+        Assert.Contains("Speaking", AllText(view));
+        var mute = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Unmute microphone");
+        Assert.True(mute.IsEffectivelyEnabled);
+        Picture(window, "DiscordCall");
+        var logout = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Log out");
+        logout.Focus();
+        view.Press(Pad.A);
+        await Settle();
+        Assert.Contains("Log out of Discord?", AllText(view));
+        var cancel = view.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content,"Cancel"));
+        Assert.True(cancel.IsEffectivelyVisible);
+
+        using var channels = System.Text.Json.JsonDocument.Parse("""
+            [{"id":"1","name":"Lobby voice","voice":true},{"id":"2","name":"General text","voice":false}]
+            """);
+        view.Apps.DiscordConversations("Server", channels.RootElement, () => {}, true);
+        await Settle(40);
+        Assert.Contains("1 voice · 1 text channel", AllText(view));
+        Assert.Contains("Voice channels · 1", AllText(view));
+        Assert.Contains("Text channels · 1", AllText(view));
+        Assert.DoesNotContain("Back to Discord", AllText(view));
+        var voiceSection = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Voice channels (1)");
+        voiceSection.Focus();
+        view.Press(Pad.A);
+        await Settle();
+        Assert.DoesNotContain("Lobby voice", AllText(view));
+        Assert.Contains("General text", AllText(view));
+        Assert.True(voiceSection.IsFocused);
+        view.Press(Pad.A);
+        await Settle();
+        Assert.Contains("Lobby voice", AllText(view));
+        Picture(window, "DiscordSections");
+    });
+
+    [Fact]
+    public Task Discord_sign_in_and_idle_home_describe_the_next_step() => Run(async (view, window) =>
+    {
+        using var signedOut = System.Text.Json.JsonDocument.Parse("""{"signedIn":false}""");
+        view.Apps.DiscordHome(signedOut.RootElement);
+        await Settle(40);
+        Assert.Contains("Sign in with your phone", AllText(view));
+        Assert.Contains("Open the Discord window", AllText(view));
+        Assert.Contains("Scan Discord QR code", AllText(view));
+        Assert.Contains("Close Discord window", AllText(view));
+        Assert.Contains("reload a fresh sign-in page", AllText(view));
+        Assert.Contains("I’m signed in · Refresh", AllText(view));
+        Picture(window, "DiscordSignIn");
+        using var idle = System.Text.Json.JsonDocument.Parse("""
+            {"signedIn":true,"name":"Test user","selfMuted":false,"selfDeafened":false,"serverMuted":false,
+             "guilds":[{"id":"42","name":"Test server"}]}
+            """);
+        view.Apps.DiscordHome(idle.RootElement);
+        await Settle(40);
+        Assert.Contains("Test user · Signed in", AllText(view));
+        Assert.Contains("Not in a voice call", AllText(view));
+        Assert.Contains("Join one from a server below.", AllText(view));
+        Assert.Contains("Servers (1)", AllText(view));
+        Assert.Contains("Direct messages", AllText(view));
+        Assert.Contains("Log out", AllText(view));
+        Picture(window, "DiscordHome");
+    });
+
+    [Fact]
+    public Task Discord_home_shows_three_servers_and_expands_the_rest() => Run(async (view, window) =>
+    {
+        using var data = System.Text.Json.JsonDocument.Parse("""
+            {"signedIn":true,"name":"Test user","selfMuted":false,"selfDeafened":false,"serverMuted":false,
+             "guilds":[{"id":"1","name":"Server 1"},{"id":"2","name":"Server 2"},{"id":"3","name":"Server 3"},
+                        {"id":"4","name":"Server 4"},{"id":"5","name":"Server 5"}]}
+            """);
+        view.Apps.DiscordHome(data.RootElement);
+        await Settle(40);
+        Assert.Contains("Servers (5)", AllText(view));
+        Assert.Contains("Server 3", AllText(view));
+        Assert.DoesNotContain("Server 4", AllText(view));
+        Assert.Contains("Show all servers (5)", AllText(view));
+        var expand = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show all servers (5)");
+        expand.Focus();
+        view.Press(Pad.A);
+        await Settle(20);
+        Assert.Contains("Server 4", AllText(view));
+        Assert.Contains("Server 5", AllText(view));
+        Assert.Contains("Show fewer servers", AllText(view));
+        Picture(window, "DiscordServersExpanded");
+        var collapse = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show fewer servers");
+        collapse.Focus();
+        view.Press(Pad.A);
+        await Settle(20);
+        Assert.DoesNotContain("Server 4", AllText(view));
+        Assert.Contains("Show all servers (5)", AllText(view));
+        Assert.True(view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show all servers (5)").IsFocused);
+    });
+
+    [Fact]
+    public Task Page_back_arrow_is_selectable_with_the_controller() => Run(async (view, window) =>
+    {
+        var backs = 0;
+        using var channels = System.Text.Json.JsonDocument.Parse("""[{"id":"1","name":"Lobby voice","voice":true}]""");
+        view.Apps.DiscordConversations("Server", channels.RootElement, () => backs++, true);
+        await Settle(40);
+        var back = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Back");
+        Assert.True(back.Focusable);
+        var section = view.GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Voice channels (1)");
+        Assert.True(section.IsFocused);
+        view.Press(Pad.Up);
+        await Settle(40);
+        Assert.True(back.IsFocused);
+        Picture(window, "PageBackFocus");
+        view.Press(Pad.A);
+        await Settle(40);
+        Assert.Equal(1, backs);
+    });
+
+    [Fact]
+    public Task Discord_audio_sliders_are_independent_with_controller() => Run(async (view, window) =>
+    {
+        view.Apps.AudioBalance();
+        await Settle(40);
+        var sliders = view.GetVisualDescendants().OfType<Slider>().Where(s => s.IsEffectivelyVisible).ToArray();
+        Assert.Equal(2, sliders.Length);
+        sliders[0].Focus();
+        view.Press(Pad.Left);
+        await Settle(70);
+        Assert.Equal(95, sliders[0].Value);
+        Assert.Equal(100, sliders[1].Value);
+        sliders[1].Focus();
+        view.Press(Pad.Left);
+        view.Press(Pad.Left);
+        await Settle(70);
+        Assert.Equal(95, sliders[0].Value);
+        Assert.Equal(90, sliders[1].Value);
+        Picture(window, "DiscordAudio");
+    });
+
+    [Fact]
+    public Task Optional_apps_are_independent_and_work_with_pad_navigation()
+    {
+        var machine = new ExampleMachine();
+        return Run(async (view, window) =>
+        {
+            async Task Choose(string name)
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    var focused = view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused);
+                    if (focused is not null && (Avalonia.Automation.AutomationProperties.GetName(focused) == name || AllText(focused).StartsWith(name)))
+                    {
+                        view.Press(Pad.A);
+                        await Settle(20);
+                        return;
+                    }
+                    view.Press(Pad.Down);
+                    await Settle(20);
+                }
+                Assert.Fail($"Could not reach {name}");
+            }
+            view.Show("System");
+            await Settle(350);
+            Assert.DoesNotContain("Discord", AllText(view));
+            Assert.DoesNotContain("Install a Steam game", AllText(view));
+            view.Press(Pad.Y);
+            await Settle();
+            await Choose("Tabs");
+            await Choose("Discord");
+            Assert.False(machine.PowerSettings.DiscordEnabled);
+            Assert.Contains("Install Vesktop for Discord?", AllText(view));
+            await Choose("Turn on Discord");
+            Assert.True(machine.PowerSettings.DiscordEnabled);
+            Assert.False(machine.PowerSettings.SteamInstallEnabled);
+            await Choose("Steam");
+            Assert.True(machine.PowerSettings.SteamInstallEnabled);
+            Picture(window, "TabSettings");
+            view.Press(Pad.LB);
+            await Settle();
+            view.Press(Pad.LB);
+            await Settle();
+            Assert.Equal("Discord", view.Tab);
+            Assert.Contains("Install Vesktop", AllText(view));
+            Picture(window, "DiscordSetup");
+            view.Press(Pad.RB);
+            await Settle();
+            Assert.Equal("Steam", view.Tab);
+            Assert.DoesNotContain("Enter key", AllText(view));
+            view.Press(Pad.Y);
+            await Settle();
+            await Choose("Tabs");
+            await Choose("Steam");
+            Assert.True(machine.PowerSettings.DiscordEnabled);
+            Assert.False(machine.PowerSettings.SteamInstallEnabled);
+            await Choose("Power");
+            Assert.Contains("Power", machine.PowerSettings.HiddenTabs);
+            view.Press(Pad.B);
+            await Settle();
+            view.Press(Pad.B);
+            await Settle();
+            Assert.Equal("Screen", view.Tab);
+            view.Press(Pad.LB);
+            Assert.Equal("System", view.Tab);
+        }, machine);
+    }
+
+    [Fact]
+    public async Task Discord_install_requires_consent_and_turning_it_off_uninstalls()
+    {
+        var machine = new ExampleMachine();
+        var root = Path.Combine(Path.GetTempPath(), "atlas-discord-" + Guid.NewGuid().ToString("N"));
+        var oldRoot = DiscordClient.DataRootOverride;
+        DiscordClient.DataRootOverride = root;
+        try
+        {
+            await Run(async (view, window) =>
+            {
+                async Task OpenTabs()
+                {
+                    view.Show("System");
+                    await Settle(40);
+                    view.Press(Pad.Y);
+                    await Settle(20);
+                    var tabs = view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith("Tabs"));
+                    tabs.Focus();
+                    view.Press(Pad.A);
+                    await Settle(20);
+                }
+                async Task Flip(string name)
+                {
+                    var toggle = view.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => Avalonia.Automation.AutomationProperties.GetName(t) == name);
+                    toggle.Focus();
+                    view.Press(Pad.A);
+                    await Settle(40);
+                }
+                async Task Press(string name)
+                {
+                    var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
+                    button.Focus();
+                    view.Press(Pad.A);
+                    await Settle(40);
+                }
+                string[] TabsShown() => view.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tab")).Select(b => AllText(b)).ToArray();
+
+                await OpenTabs();
+                await Flip("Discord");
+                Assert.False(machine.PowerSettings.DiscordEnabled);
+                Assert.Contains("Install Vesktop for Discord?", AllText(view));
+                Assert.DoesNotContain("Discord", TabsShown());
+                Picture(window, "DiscordInstallPrompt");
+                await Press("Cancel");
+                Assert.False(machine.PowerSettings.DiscordEnabled);
+                Assert.False(DiscordClient.Shared.Installed);
+                Assert.DoesNotContain("Discord", TabsShown());
+
+                await Flip("Discord");
+                await Press("Turn on Discord");
+                Assert.True(machine.PowerSettings.DiscordEnabled);
+                Assert.Contains("Discord", TabsShown());
+                Assert.False(DiscordClient.Shared.Installed);
+                Assert.Contains("Discord is on. Install Vesktop from the Discord tab.", AllText(view));
+
+                Directory.CreateDirectory(Path.Combine(root, "Vesktop-1.7.2"));
+                File.WriteAllText(Path.Combine(root, "Vesktop-1.7.2", ".complete"), "1.7.2");
+                File.WriteAllText(Path.Combine(root, "Vesktop-1.7.2", "Vesktop.exe"), "x");
+                await OpenTabs();
+                await Flip("Discord");
+                Assert.False(machine.PowerSettings.DiscordEnabled);
+                for (var i = 0; i < 40 && Directory.Exists(root); i++) await Settle(20);
+                await Settle(40);
+                Assert.False(Directory.Exists(root));
+                Assert.False(DiscordClient.Shared.Installed);
+                Assert.DoesNotContain("Discord", TabsShown());
+                Assert.Contains("Discord is off. Vesktop was removed.", AllText(view));
+                Picture(window, "DiscordRemoved");
+            }, machine);
+        }
+        finally
+        {
+            DiscordClient.DataRootOverride = oldRoot;
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public Task Optional_steam_search_uses_inline_field_and_opens_install_page()
+    {
+        var oldDrives = SteamDepotClient.DriveOverride;
+        SteamDepotClient.DriveOverride = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
+        return Run(async (view, window) =>
+        {
+            view.Apps.Pick(new InstallChoices(42, [
+            new(620, "Portal 2", SteamState.Installed, 450, 1735387200),
+            new(400, "Portal", SteamState.Missing, 85, 1640887200),
+            new(70, "Half-Life", SteamState.Missing)]));
+        await Settle();
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBox>(), _ => true);
+            var searchButton = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Search games");
+            searchButton.Focus();
+            view.Press(Pad.A);
+            await Settle();
+            Assert.True(view.ModalLayer.IsVisible);
+            Assert.Equal(view.Bounds.Width, view.ModalLayer.Bounds.Width);
+            var card = view.ModalLayer.GetVisualDescendants().OfType<Border>().First(b => b.Width == 420);
+            var placed = card.TranslatePoint(default, view)!.Value;
+            Assert.InRange(Math.Abs(placed.X + card.Bounds.Width / 2 - view.Bounds.Width / 2), 0, 2);
+            Assert.InRange(Math.Abs(placed.Y - view.Bounds.Height * 0.10), 0, 2);
+            var search = view.ModalLayer.GetVisualDescendants().OfType<TextBox>().First(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Search games");
+            search.Text = "Half";
+            await Settle();
+            var filtered = AllText(view.ModalLayer);
+            Assert.Contains("Half-Life", filtered);
+            Assert.DoesNotContain("Portal 2", filtered);
+            Assert.Contains("1 game", filtered);
+            var game = view.ModalLayer.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Half-Life");
+            game.Focus();
+            view.Press(Pad.A);
+            await Settle();
+            Assert.False(view.ModalLayer.IsVisible);
+            Assert.Contains("Install to", AllText(view));
+            Assert.Contains(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
+            Picture(window, "SteamSearchInstall");
+        }).ContinueWith(t => { SteamDepotClient.DriveOverride = oldDrives; return t; }).Unwrap();
+    }
+
+    [Fact]
+    public Task Optional_steam_details_lists_dlc()
+    {
+        var oldDrives = SteamDepotClient.DriveOverride;
+        SteamDepotClient.DriveOverride = [new("C:", "Local disk", @"C:\Program Files (x86)\Steam", true, 100L << 30)];
+        return Run(async (view, window) =>
+        {
+            SteamDlcCatalog.Override = _ => Task.FromResult(new[] { new SteamDlc(2, "Story Expansion"), new SteamDlc(3, "Soundtrack") });
+            view.Apps.Pick(new InstallChoices(42, [new(400, "Portal", SteamState.Missing)]));
+            await Settle();
+            var game = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal");
+            game.Focus();
+            view.Press(Pad.A);
+            await Settle();
+            var text = AllText(view);
+            Assert.Contains("DLC · 2", text);
+            Assert.Contains("Story Expansion", text);
+            Assert.Contains("Soundtrack", text);
+            Picture(window, "SteamDlc");
+        }).ContinueWith(t => { SteamDepotClient.DriveOverride = oldDrives; return t; }).Unwrap();
+    }
+
+    [Fact]
+    public Task Optional_steam_groups_installed_and_shows_active_progress() => Run(async (view, window) =>
+    {
+        var drive = new SteamDrive("D:", "Games", @"D:\SteamLibrary", false, 143L << 30);
+        var session = view.Apps.StartTestDownload(new SteamGame(400, "Portal"), drive);
+        var library = new InstallChoices(42, [
+            new(620, "Portal 2", SteamState.Installed, 450, 1735387200),
+            new(400, "Portal", SteamState.Missing, 85, 1640887200),
+            new(70, "Half-Life", SteamState.Missing)]);
+        view.Apps.Pick(library);
+        await Settle();
+        Picture(window, "SteamGrouped");
+        var text = AllText(view);
+        Assert.Contains("Downloading · 1", text);
+        Assert.Contains("Installed · 1", text);
+        Assert.Contains("To download · 1", text);
+        Assert.True(text.IndexOf("Downloading · 1") < text.IndexOf("Installed · 1"));
+        Assert.True(text.IndexOf("Installed · 1") < text.IndexOf("To download · 1"));
+        Assert.Equal(1, view.GetVisualDescendants().OfType<Button>().Count(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal"));
+        Assert.Equal(1, view.GetVisualDescendants().OfType<Button>().Count(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal 2"));
+
+        session.HandleLine(" 42% Portal/portal.gcf");
+        await Settle();
+        var progress = AllText(view);
+        Assert.Contains("Downloading… 42%", progress);
+        Assert.Contains("42%", progress);
+        Picture(window, "SteamProgress");
+
+        view.Apps.Pick(library, filter: SteamFilter.NotInstalled);
+        await Settle();
+        var notInstalled = AllText(view);
+        Assert.DoesNotContain("Installed ·", notInstalled);
+        Assert.DoesNotContain("Portal 2", notInstalled);
+        Assert.Contains("Downloading · 1", notInstalled);
+        Assert.Contains("To download · 1", notInstalled);
+    });
+
+    [Fact]
+    public async Task Optional_installed_game_shows_details_and_can_uninstall()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var apps = Directory.CreateDirectory(Path.Combine(root.FullName, "steamapps"));
+        var portal2 = Directory.CreateDirectory(Path.Combine(apps.FullName, "common", "Portal 2"));
+        File.WriteAllText(Path.Combine(portal2.FullName, "portal2.exe"), "x");
+        var manifest = Path.Combine(apps.FullName, "appmanifest_620.acf");
+        File.WriteAllText(manifest, "\"AppState\" { \"appid\" \"620\" \"StateFlags\" \"4\" \"installdir\" \"Portal 2\" }");
+        var oldLibrary = SteamInstall.LibraryOverride;
+        SteamInstall.LibraryOverride = [root.FullName];
+        try
+        {
+            await Run(async (view, window) =>
+            {
+                view.Apps.Pick(new(42, [new(620, "Portal 2", SteamState.Installed, 450, 1735387200, Library: root.FullName),
+                    new(400, "Portal", SteamState.Missing, 85, 1640887200), new(70, "Half-Life")]));
+                await Settle();
+                Picture(window, "SteamGames");
+                var game = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Portal 2");
+                game.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Picture(window, "SteamInstalled");
+                Assert.DoesNotContain("Half-Life", AllText(view));
+                Assert.Contains("Portal 2", AllText(view));
+                Assert.Contains("Play time", AllText(view));
+                Assert.Contains("Installed", AllText(view));
+                Assert.Contains("Uninstall", AllText(view));
+                Assert.DoesNotContain("Install with Steam", AllText(view));
+                Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Install");
+
+                var uninstall = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Uninstall");
+                uninstall.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Picture(window, "SteamUninstallConfirm");
+                Assert.Contains("Uninstall game?", AllText(view));
+                var cancel = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Cancel");
+                cancel.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Assert.Contains("Play time", AllText(view));
+
+                uninstall = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Uninstall");
+                uninstall.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                var confirm = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Uninstall game");
+                confirm.Focus();
+                view.Press(Pad.A);
+                for (var i = 0; i < 40 && !AllText(view).Contains("Portal 2 was uninstalled"); i++) await Settle(20);
+                Assert.Contains("Portal 2 was uninstalled", AllText(view));
+                Picture(window, "SteamUninstalled");
+                Assert.False(Directory.Exists(portal2.FullName));
+                Assert.False(File.Exists(manifest));
+
+                var back = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Back to library");
+                back.Focus();
+                view.Press(Pad.A);
+                await Settle();
+                Assert.DoesNotContain("Portal 2", AllText(view));
+                Assert.Contains("2 games", AllText(view));
+                Assert.Contains("0 installed", AllText(view));
+            });
+        }
+        finally
+        {
+            SteamInstall.LibraryOverride = oldLibrary;
+            if (Directory.Exists(root.FullName)) root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public Task Optional_tabs_restore_saved_visibility_and_keep_a_way_back()
+    {
+        var machine = new ExampleMachine();
+        machine.PowerSettings.HiddenTabs = [.. PanelView.Tabs.Where(t => t != "Graphics")];
+        return Run(async (view, window) =>
+        {
+            Assert.Equal("Graphics", view.Tab);
+            view.Press(Pad.LB);
+            Assert.Equal("Graphics", view.Tab);
+            view.Press(Pad.Y);
+            await Settle();
+            view.GetVisualDescendants().OfType<Button>().First(b => AllText(b).StartsWith("Tabs")).Focus();
+            view.Press(Pad.A);
+            await Settle();
+            var toggles = view.GetVisualDescendants().OfType<ToggleSwitch>().ToDictionary(t => Avalonia.Automation.AutomationProperties.GetName(t)!);
+            Assert.False(toggles["Graphics"].IsEnabled);
+            toggles["Power"].Focus();
+            view.Press(Pad.A);
+            Assert.True(toggles["Graphics"].IsEnabled);
+            view.Press(Pad.LB);
+            Assert.Equal("Power", view.Tab);
+        }, machine);
+    }
 
     [Fact]
     public Task Every_tab_opens_with_the_bumpers() => Run(async (view, window) =>
@@ -55,27 +615,66 @@ public class PanelTests
         }
         Assert.Equal("Power", view.Tab);
         view.Press(Pad.LB);
-        Assert.Equal("Windows", view.Tab);
+        Assert.Equal("System", view.Tab);
     });
+
+    [Fact]
+    public Task Tabs_scroll_horizontally_and_fade_when_more_are_off_screen()
+    {
+        var machine = new ExampleMachine();
+        machine.PowerSettings.DiscordEnabled = machine.PowerSettings.SteamInstallEnabled = true;
+        return Run(async (view, window) =>
+        {
+            await Settle(70);
+            var tabs = view.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("tab")).ToList();
+            Assert.Equal(9, tabs.Count);
+            Assert.Equal(["Power", "Screen", "Graphics", "Overlay", "Lights", "Controls", "Discord", "Steam", "System"],
+                tabs.Select(t => AllText(t)).ToArray());
+            Assert.All(tabs, t => Assert.Equal(66, t.Width));
+            Assert.Equal(0, view.TabScroll.Offset.X, 1.0);
+            Assert.True(view.TabFadeRight);
+            Assert.False(view.TabFadeLeft);
+            Picture(window, "TabsStart");
+            view.Show("Discord");
+            await Settle(70);
+            var max = view.TabScroll.Extent.Width - view.TabScroll.Viewport.Width;
+            Assert.True(max > 50);
+            Assert.InRange(view.TabScroll.Offset.X, 1, max - 1);
+            Assert.True(view.TabFadeRight);
+            Assert.True(view.TabFadeLeft);
+            Picture(window, "TabsMiddle");
+            view.Show("System");
+            await Settle(70);
+            Assert.Equal(max, view.TabScroll.Offset.X, 1.0);
+            Assert.False(view.TabFadeRight);
+            Assert.True(view.TabFadeLeft);
+            Picture(window, "TabsEnd");
+            view.Show("Power");
+            await Settle(70);
+            Assert.Equal(0, view.TabScroll.Offset.X, 1.0);
+            Assert.True(view.TabFadeRight);
+            Assert.False(view.TabFadeLeft);
+        }, machine);
+    }
 
     [Fact]
     public Task Services_open_with_a_controller_and_B_goes_back() => Run(async (view, window) =>
     {
-        view.Show("Windows");
-        await Settle(400);
-        for (var i = 0; i < 12 && Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Control>().First(c => c.IsFocused)) != "Windows services"; i++) { view.Press(Pad.Down); await Settle(30); }
+        view.Show("System");
+        await Settle(20);
+        for (var i = 0; i < 12 && Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Control>().First(c => c.IsFocused)) != "Windows services"; i++) { view.Press(Pad.Down); await Settle(20); }
         view.Press(Pad.A);
-        await Settle(500);
+        await Settle(120);
         Assert.True(view.HasPage);
         Assert.Contains("Print Spooler", AllText(view));
         Assert.Contains("You lose: Printing", AllText(view));
         Picture(window, "Services");
-        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(30); }
+        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(20); }
         Picture(window, "Services-down");
         view.Press(Pad.B);
         await Settle();
         Assert.False(view.HasPage);
-        Assert.Equal("Windows", view.Tab);
+        Assert.Equal("System", view.Tab);
         var closed = false;
         view.CloseAsked += () => closed = true;
         view.Press(Pad.B);
@@ -85,10 +684,10 @@ public class PanelTests
     [Fact]
     public Task The_frame_shows_where_the_controller_is() => Run(async (view, window) =>
     {
-        foreach (var tab in new[] { "Windows", "Controls" })
+        foreach (var tab in new[] { "System", "Controls" })
         {
             view.Show(tab);
-            await Settle(600);
+            await Settle(120);
             Picture(window, "Frame-" + tab);
             var item = Assert.Single(view.GetVisualDescendants().OfType<Control>(), c => c.IsFocused);
             var frame = view.Frame!.Value;
@@ -125,14 +724,14 @@ public class PanelTests
         view.OnlyAtlasControlAsked += on => only = on;
         view.Show("Controls");
         await Settle();
-        await Settle(200);
+        await Settle(40);
         // The last row opens PredatorSense's own page.
-        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(30); }
+        for (var i = 0; i < 9; i++) { view.Press(Pad.Down); await Settle(20); }
         view.Press(Pad.A);
-        await Settle(100);
+        await Settle(20);
         Assert.True(view.HasPage);
         view.Press(Pad.Down);
-        await Settle(30);
+        await Settle(20);
         Picture(window, "Button-switch");
         view.Press(Pad.A);
         Assert.True(only);
@@ -158,7 +757,7 @@ public class PanelTests
         var machine = new CountingMachine();
         return Run(async (view, window) =>
         {
-            await Settle(200);
+            await Settle(40);
             Picture(window, "Power-now");
             Assert.Empty(machine.Asked);
             // Waits for the change itself, because a build machine can be slow.
@@ -169,33 +768,33 @@ public class PanelTests
                 var at = view.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused);
                 Assert.True(machine.Asked.Count == ++seen && machine.Asked[^1] == expected,
                     $"Expected {expected}, asked: {string.Join(", ", machine.Asked)}. Focus: {at?.GetType().Name} {(at is null ? "" : Avalonia.Automation.AutomationProperties.GetName(at))}");
-                await Settle(100);
+                await Settle(20);
             }
             // The presses count from the first button, so it must have the focus.
             Control? At() => view.GetVisualDescendants().OfType<Button>().FirstOrDefault(c => c.IsFocused && c.IsEffectivelyVisible);
-            for (var i = 0; i < 100 && At() is null; i++) await Settle(50);
+            for (var i = 0; i < 100 && At() is null; i++) await Settle(20);
             Assert.NotNull(At());
-            foreach (var press in new[] { Pad.Right, Pad.Right, Pad.A }) { view.Press(press); await Settle(50); }
+            foreach (var press in new[] { Pad.Right, Pad.Right, Pad.A }) { view.Press(press); await Settle(20); }
             await Next("Balanced 15/15");
-            view.Press(Pad.Down); await Settle(50); view.Press(Pad.A);
+            view.Press(Pad.Down); await Settle(20); view.Press(Pad.A);
             await Next("Custom 15/15");
             // Three quick steps are one change, and short bursts follow the steady limit.
-            view.Press(Pad.Down); await Settle(50);
+            view.Press(Pad.Down); await Settle(20);
             for (var i = 0; i < 3; i++) view.Press(Pad.Right);
             await Next("Custom 18/18");
-            view.Press(Pad.Down); await Settle(50);
+            view.Press(Pad.Down); await Settle(20);
             for (var i = 0; i < 2; i++) view.Press(Pad.Right);
             await Next("Custom 18/20");
             view.Press(Pad.Left); view.Press(Pad.Left); view.Press(Pad.Left);
             await Next("Custom 18/18");
             Picture(window, "Power-custom");
             // The first one below is for the fans, then the CPU boost, and the next one for the battery.
-            view.Press(Pad.Down); await Settle(50);
-            view.Press(Pad.Down); await Settle(50);
-            view.Press(Pad.Down); await Settle(50);
-            view.Press(Pad.A); await Settle(100);
+            view.Press(Pad.Down); await Settle(20);
+            view.Press(Pad.Down); await Settle(20);
+            view.Press(Pad.Down); await Settle(20);
+            view.Press(Pad.A); await Settle(20);
             Picture(window, "Power-list");
-            for (var i = 0; i < 3; i++) { view.Press(Pad.Up); await Settle(30); }
+            for (var i = 0; i < 3; i++) { view.Press(Pad.Up); await Settle(20); }
             view.Press(Pad.A);
             await Next("80 %");
             Assert.Contains("Starts again below 75 %", AllText(view));
@@ -214,11 +813,11 @@ public class PanelTests
             view.FanControlAsked += on => asked = on;
             Button Find(string text) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Equals(b.Content, text));
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Choose(string name) { Named("Fans").Focus(); view.Press(Pad.A); await Settle(60); Named($"Fans {name}").Focus(); view.Press(Pad.A); await Settle(60); }
-            async Task Press(string text) { Find(text).Focus(); await Settle(30); view.Press(Pad.A); await Settle(60); }
+            async Task Choose(string name) { Named("Fans").Focus(); view.Press(Pad.A); await Settle(40); Named($"Fans {name}").Focus(); view.Press(Pad.A); await Settle(40); }
+            async Task Press(string text) { Find(text).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith("Fans")).Focus();
             view.Press(Pad.A);
-            await Settle(100);
+            await Settle(20);
             Assert.Contains("changes nothing but the speed of the two fans", AllText(view));
             await Press("Turn on");
             Picture(window, "Fans-off");
@@ -227,7 +826,7 @@ public class PanelTests
 
             machine.FanControl = true;
             view.Show("Power");
-            await Settle(200);
+            await Settle(40);
             await Choose("Balance (fastest)");
             Assert.Equal("Balance 30/30/30/30/35/45/60/75/100", machine.Asked[^1]);
             Assert.Contains("% at 61 °C", AllText(view));
@@ -235,21 +834,21 @@ public class PanelTests
             Picture(window, "Fans-own");
             // The points after it go up too
             Control Point(int degrees) => view.GetVisualDescendants().OfType<CurvePoint>().First(p => Avalonia.Automation.AutomationProperties.GetName(p) == $"Fans at {degrees} °C");
-            view.Press(Pad.Down); await Settle(50);
+            view.Press(Pad.Down); await Settle(20);
             Assert.Contains(view.GetVisualDescendants().OfType<CurvePoint>(), p => p.IsFocused);
             for (var i = 0; i < 9 && !Point(50).IsFocused; i++) view.Press(Pad.Left);
             Assert.True(Point(50).IsFocused);
             // Down leaves the curve as long as no point is held.
-            view.Press(Pad.Down); await Settle(50);
+            view.Press(Pad.Down); await Settle(20);
             Assert.Equal("Reset", (view.GetVisualDescendants().OfType<Button>().First(c => c.IsFocused)).Content);
-            view.Press(Pad.Down); await Settle(50);
+            view.Press(Pad.Down); await Settle(20);
             Assert.StartsWith("CPU boost", Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Control>().First(c => c.IsFocused)));
             Point(50).Focus();
-            view.Press(Pad.A); await Settle(50);
+            view.Press(Pad.A); await Settle(20);
             Assert.Contains("50 °C: 35 %. Up and down", AllText(view));
             for (var i = 0; i < 12; i++) view.Press(Pad.Up);
             Assert.True(Point(50).IsFocused);
-            await Settle(50);
+            await Settle(20);
             Picture(window, "Fans-hold");
             var closed = false;
             view.CloseAsked += () => closed = true;
@@ -281,10 +880,10 @@ public class PanelTests
             bool? asked = null;
             view.AcerAsked += on => asked = on;
             ToggleSwitch Find(string name) => view.GetVisualDescendants().OfType<Grid>().Where(g => g.IsEffectivelyVisible && AllText(g).StartsWith(name)).SelectMany(g => g.GetVisualDescendants().OfType<ToggleSwitch>()).First();
-            async Task Press(string name) { Find(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(120); }
-            async Task Open(string name) { await Settle(50); view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith(name)).Focus(); view.Press(Pad.A); await Settle(120); }
+            async Task Press(string name) { Find(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
+            async Task Open(string name) { await Settle(20); view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith(name)).Focus(); view.Press(Pad.A); await Settle(40); }
             view.Show("Controls");
-            await Settle(200);
+            await Settle(40);
             Assert.Empty(machine.Asked);
             await Open("M1 and M2");
             await Press("Use them as shortcuts");
@@ -298,7 +897,7 @@ public class PanelTests
             Assert.False(asked);
             machine.Acer = AcerState.Off;
             view.Show("Controls");
-            await Settle(200);
+            await Settle(40);
             Assert.Contains("Turned off", AllText(view));
             await Open("PredatorSense");
             Assert.True(Find("Use Atlas Control without it").IsChecked);
@@ -306,12 +905,12 @@ public class PanelTests
             Assert.True(asked);
             machine.Acer = AcerState.PartlyOff;
             view.Show("Controls");
-            await Settle(100);
+            await Settle(20);
             Assert.Contains("Some of it came back", AllText(view));
             // A freshly installed Windows
             machine.Acer = AcerState.NotInstalled;
             view.Show("Controls");
-            await Settle(100);
+            await Settle(20);
             Assert.DoesNotContain("PredatorSense", AllText(view));
             Assert.Single(machine.Asked);
         }, machine);
@@ -324,13 +923,13 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name));
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(500); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(320); }
             view.Show("Lights");
-            await Settle(100);
+            await Settle(20);
             Assert.DoesNotContain("Rainbow", AllText(view));
             view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).Focus();
             view.Press(Pad.A);
-            await Settle(500);
+            await Settle(320);
             Assert.Equal("Lights True Solid #00aaff #00aaff #00aaff 60 10", machine.Asked.Single());
             Picture(window, "Lights-on");
             // Brightness is seen without scrolling, and reached with the controller.
@@ -339,7 +938,7 @@ public class PanelTests
                 var s = view.GetVisualDescendants().OfType<Slider>().First(x => Avalonia.Automation.AutomationProperties.GetName(x) == name);
                 Assert.True(s.TranslatePoint(new(0, s.Bounds.Height), view)!.Value.Y < 750, name);
             }
-            for (var i = 0; i < 5; i++) { view.Press(Pad.Down); await Settle(30); }
+            for (var i = 0; i < 5; i++) { view.Press(Pad.Down); await Settle(20); }
             Assert.Equal("Rings", view.GetVisualDescendants().OfType<Slider>().Where(x => x.IsFocused).Select(Avalonia.Automation.AutomationProperties.GetName).SingleOrDefault());
             await Press("Red");
             Assert.Equal("Lights True Solid #ff0000 #ff0000 #00aaff 60 10", machine.Asked[^1]);
@@ -349,10 +948,10 @@ public class PanelTests
             var before = machine.Asked.Count;
             var slider = view.GetVisualDescendants().OfType<Slider>().First(s => s.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(s) == "Rings");
             slider.Focus();
-            for (var i = 0; i < 4; i++) { view.Press(Pad.Right); await Settle(30); }
+            for (var i = 0; i < 4; i++) { view.Press(Pad.Right); await Settle(20); }
             // A busy computer can need longer. Then a moment more, because only one may come.
-            for (var i = 0; i < 50 && machine.Asked.Count == before; i++) await Settle(100);
-            await Settle(500);
+            for (var i = 0; i < 100 && machine.Asked.Count == before; i++) await Settle(20);
+            await Settle(320);
             Assert.Equal((before + 1, "Lights True Solid #ff0000 #ff0000 #00ff00 80 10"), (machine.Asked.Count, machine.Asked[^1]));
             await Press("Two colours");
             Picture(window, "Lights-two");
@@ -374,9 +973,9 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name || b.Content is Visual v && AllText(v).StartsWith(name)));
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             view.Show("Controls");
-            await Settle(100);
+            await Settle(20);
             await Press("Buttons");
             Picture(window, "Pad-buttons");
             await Press("M1 works as");
@@ -387,11 +986,11 @@ public class PanelTests
             Picture(window, "Pad-keep");
             // Keep is chosen already, so A is enough.
             view.Press(Pad.A);
-            await Settle(300);
+            await Settle(40);
             Assert.Equal(["Try M1=9", "Keep M1=9"], machine.Asked);
             Assert.DoesNotContain("Keep these buttons?", AllText(view));
             view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).IsChecked = true;
-            await Settle(300);
+            await Settle(40);
             Assert.Equal("Try M1=9 A=10 B=9 X=12 Y=11", machine.Asked[^1]);
             Assert.Equal([PadField.M1], machine.PowerSettings.Pad.Keys);
             // Somewhere else in the panel meanwhile
@@ -411,14 +1010,14 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || Avalonia.Automation.AutomationProperties.GetName(b) == name || b.Content is Visual v && AllText(v).StartsWith(name)));
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             view.Show("Controls");
-            await Settle(100);
+            await Settle(20);
             await Press("M1 and M2");
             Assert.DoesNotContain("M1 + RB", AllText(view));
             view.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.IsEffectivelyVisible).Focus();
             view.Press(Pad.A);
-            await Settle(300);
+            await Settle(40);
             Picture(window, "Keys-list");
             Assert.Equal(["Shortcuts True"], machine.Asked);
             Assert.Contains("M1 + RB", AllText(view));
@@ -439,7 +1038,7 @@ public class PanelTests
             Assert.Equal(0, machine.PowerSettings.ShortcutKeys["M1 + RB"]);
             Assert.DoesNotContain("Left click", AllText(view));
             view.Press(Pad.B);
-            await Settle(100);
+            await Settle(20);
             // The controller sends these itself.
             await Press("Buttons");
             await Press("Right stick press works as");
@@ -449,7 +1048,7 @@ public class PanelTests
             Assert.Equal("Try RightStickPress=60", machine.Asked[^1]);
             Assert.Equal("F10", Named("Right stick press works as").Content);
             view.Press(Pad.A);
-            await Settle(300);
+            await Settle(40);
             Assert.Equal("Keep RightStickPress=60", machine.Asked[^1]);
         }, machine);
     }
@@ -490,18 +1089,18 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(100); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(20); }
             var changed = 0;
             view.OverlayChanged += () => changed++;
             view.Show("Overlay");
-            await Settle(400);
+            await Settle(20);
             await Press("Overlay 3");
             Picture(window, "Overlay-tab");
             await Press("Place");
             await Press("Place Top right");
             view.GetVisualDescendants().OfType<Slider>().First().Focus();
             view.Press(Pad.Right);
-            await Settle(100);
+            await Settle(20);
             Assert.Equal(["Overlay 3 TopLeft 100 60 True", "Overlay 3 TopRight 100 60 True", "Overlay 3 TopRight 110 60 True"], machine.Asked);
             Assert.Equal(3, changed);
             await Press("Smooth line");
@@ -513,7 +1112,7 @@ public class PanelTests
             bool? asked = null;
             view.FrameRightAsked += on => asked = on;
             view.Show("Overlay");
-            await Settle(100);
+            await Settle(20);
             Picture(window, "Overlay-right");
             view.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.IsEffectivelyVisible).IsChecked = true;
             Assert.True(asked);
@@ -534,7 +1133,7 @@ public class PanelTests
             views.Add(v);
             stack.Children.Add(v);
         }
-        await Settle(200);
+        await Settle(40);
         Picture(window, "Overlay-levels");
         Assert.Equal("FPS 60", views[0].Text);
         Assert.Contains("GPU 82 % 14 W 2,050 MHz", views[3].Text);
@@ -544,7 +1143,7 @@ public class PanelTests
         var before = views[3].Bounds.Size;
         views[3].Update(ExampleMachine.Overlay, new() { Level = 3, Size = 150 });
         views[3].Update(ExampleMachine.Overlay with { Frames = null, BatteryLeft = null }, new() { Level = 3, Size = 150 });
-        await Settle(100);
+        await Settle(20);
         Assert.Equal(before.Width * 1.5, views[3].Bounds.Width, 1.0);
     });
 
@@ -594,7 +1193,7 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Button Named(string name) => view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && (b.Content as string == name || b.Content is Visual v && AllText(v).StartsWith(name)));
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             async Task Move(string name, Pad to, int times)
             {
                 view.GetVisualDescendants().OfType<Slider>().First(s => Avalonia.Automation.AutomationProperties.GetName(s) == name).Focus();
@@ -602,11 +1201,11 @@ public class PanelTests
                 var before = machine.Asked.Count;
                 for (var i = 0; i < times; i++) view.Press(to);
                 // The change comes a moment later, and on a slow computer later than that.
-                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == before && Environment.TickCount64 < end;) await Settle(50);
-                await Settle(700);
+                for (var end = Environment.TickCount64 + 8000; machine.Asked.Count == before && Environment.TickCount64 < end;) await Settle(20);
+                await Settle(450);
             }
             view.Show("Controls");
-            await Settle(100);
+            await Settle(20);
             await Press("Vibration");
             Picture(window, "Pad-vibration");
             await Move("Left motor", Pad.Right, 3);
@@ -616,7 +1215,7 @@ public class PanelTests
             await Press("Test");
             Assert.Equal("Test", machine.Asked[^1]);
             view.Press(Pad.B);
-            await Settle(100);
+            await Settle(20);
             Assert.Contains("Desktop mode", AllText(view));
             await Press("Sticks and triggers");
             Picture(window, "Pad-sticks");
@@ -635,9 +1234,9 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             ToggleSwitch? Find(string name) => view.GetVisualDescendants().OfType<Grid>().Where(g => g.IsEffectivelyVisible && AllText(g).StartsWith(name)).SelectMany(g => g.GetVisualDescendants().OfType<ToggleSwitch>()).FirstOrDefault();
-            async Task Press(string name) { Find(name)!.Focus(); await Settle(30); view.Press(Pad.A); await Settle(1300); }
+            async Task Press(string name) { Find(name)!.Focus(); await Settle(20); view.Press(Pad.A); await Settle(80); }
             view.Show("Controls");
-            await Settle(200);
+            await Settle(40);
             Assert.False(Find("Pause the game while")!.IsChecked);
             machine.Game = new("Example Game", false, false, null);
             await Press("Pause the game while");
@@ -646,10 +1245,13 @@ public class PanelTests
             Picture(window, "Pause");
             await Press("Pause Example Game");
             Assert.Equal(["Pause True", "Leave out Example Game True"], machine.Asked);
+            view.TickNow();
+            await Settle(40);
             Assert.Contains("Keeps running", AllText(view));
             Assert.True(Find("Pause Example Game")!.IsFocused);
             machine.Game = new("Example Game", false, false, "It has anti-cheat");
-            await Settle(1300);
+            view.TickNow();
+            await Settle(80);
             Assert.Contains("Never paused. It has anti-cheat", AllText(view));
             Assert.Null(Find("Pause Example Game"));
         }, machine);
@@ -749,12 +1351,12 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             List<string> asked = [];
             // What the app does with it: out of the way, and then the change
             view.ChangeAsked += (doing, change, done) => { asked.Add(done); change(); };
-            view.Show("Windows");
-            await Settle(400);
+            view.Show("System");
+            await Settle(20);
             Picture(window, "Windows-tab");
             // Something is connected, so Bluetooth asks. Keep has the focus.
             await Press("Bluetooth");
@@ -769,8 +1371,8 @@ public class PanelTests
             await Press("Flight mode");
             Assert.DoesNotContain("Keep Bluetooth off?", AllText(view));
             await Press("Flight mode");
-            Named("Volume").Focus(); await Settle(30);
-            view.Press(Pad.Right); await Settle(200);
+            Named("Volume").Focus(); await Settle(20);
+            view.Press(Pad.Right); await Settle(40);
             await Press("Microphone");
             await Press("Sound comes from"); await Press("Sound comes from Headphones (Example)");
             await Press("HDR");
@@ -779,7 +1381,7 @@ public class PanelTests
             // The first time it needs administrator rights.
             await Press("Hibernate after sleep"); await Press("Hibernate after sleep 2 hours");
             Assert.True(asked is ["Hibernation is on"] && machine.Asked is ["Hibernate 120"]);
-            view.Show("Windows"); await Settle(300);
+            view.Show("System"); await Settle(40);
             await Press("Hibernate after sleep"); await Press("Hibernate after sleep Never");
             Assert.True(asked.Count == 1 && machine.Asked is [_, "Hibernate 0"]);
             // One press is not enough to turn it off.
@@ -791,7 +1393,7 @@ public class PanelTests
             Assert.True(!view.HasPage && machine.Asked.Count == 2);
             await Press("Shut down"); await Press("Shut down now");
             Assert.Equal("ShutDown", machine.Asked[^1]);
-            view.Show("Windows"); await Settle(300);
+            view.Show("System"); await Settle(40);
             await Press("Bluetooth devices");
             Assert.Contains("Last battery 65 %", AllText(view));
             Picture(window, "Bluetooth");
@@ -811,8 +1413,8 @@ public class PanelTests
             await Press("Example keyboard"); await Press("Yes");
             Assert.Equal("Pair 1-bb", machine.Example.Asked[^1]);
             Assert.Contains("Your devices", AllText(view));
-            view.Press(Pad.B); await Settle(100);
-            Assert.True(view.Tab == "Windows" && !view.HasPage);
+            view.Press(Pad.B); await Settle(20);
+            Assert.True(view.Tab == "System" && !view.HasPage);
         }, machine);
     }
 
@@ -824,18 +1426,18 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(250); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(70); }
             List<string> done = [];
             view.ChangeAsked += (_, change, what) => { if (change() is null) done.Add(what); view.Show(view.Tab); };
 
             // Wi-Fi: a wrong password, then the right one, typed with a controller
-            view.Show("Windows"); await Settle(300);
+            view.Show("System"); await Settle(40);
             await Press("Wi-Fi networks");
             Assert.Contains("Connected to Example home", AllText(view));
             Picture(window, "Wifi");
             await Press("Office");
             Assert.Contains("needs a work or school account", AllText(view));
-            await Press("Neighbour"); await Settle(100);
+            await Press("Neighbour"); await Settle(20);
             Assert.True(Named("q").IsFocused && !Named("Connect").IsEffectivelyEnabled);
             foreach (var k in "wrong") await Press($"{k}");
             await Press("Space");
@@ -845,11 +1447,11 @@ public class PanelTests
             Picture(window, "Wifi-keys");
             await Press("Connect");
             Assert.True(asked[^1] == "Connect Neighbour wrong password" && AllText(view).Contains("Check the password"));
-            await Press("Neighbour"); await Settle(100);
+            await Press("Neighbour"); await Settle(20);
             await Press("Shift"); await Press("A"); await Press("Shift");
             await Press("#+="); await Press("&"); await Press("_"); await Press("abc");
             // The rest on a real keyboard
-            window.KeyTextInput("ab c123"); await Settle(50);
+            window.KeyTextInput("ab c123"); await Settle(20);
             Picture(window, "Wifi-keys-2");
             await Press("Connect");
             Assert.Equal("Connect Neighbour A&_ab c123", asked[^1]);
@@ -861,18 +1463,19 @@ public class PanelTests
 
             // Hidden, because location is off
             machine.Example.Hidden = true;
-            view.Show("Windows"); await Settle(300);
+            view.Show("System"); await Settle(40);
             await Press("Wi-Fi networks");
             Picture(window, "Wifi-hidden");
             await Press("Allow");
             Assert.Equal(["The networks can be shown"], done);
 
-            await Settle(200);
-            await Press("Windows Update"); await Settle(1200);
+            await Settle(40);
+            await Press("Windows Update");
+            for (var i = 0; i < 25 && !AllText(view).Contains("2 updates are waiting"); i++) await Settle(40);
             Assert.Contains("2 updates are waiting", AllText(view));
             Picture(window, "Updates");
             await Press("Install");
-            await Press("Windows Update"); await Settle(200);
+            await Press("Windows Update"); await Settle(40);
             Assert.True(done[^1] == "The updates are installed" && AllText(view).Contains("Restart to finish"));
             await Press("Restart");
             Assert.True(Named("Cancel").IsFocused);
@@ -885,21 +1488,21 @@ public class PanelTests
             await Press("Example updater");
             Assert.Equal("Example updater is off", done[^1]);
 
-            view.Show("Windows"); await Settle(300);
+            view.Show("System"); await Settle(40);
             await Press("Screen off and sleep");
             Picture(window, "Sleep");
             await Press("Sleep after "); await Press("Sleep after  1 hour");
             Assert.True(asked[^1] == "SleepCharger 60" && Named("Sleep after ").IsFocused);
-            view.Press(Pad.B); await Settle(300);
+            view.Press(Pad.B); await Settle(40);
             await Press("Dark mode");
             Assert.Equal("Dark True", asked[^1]);
             Picture(window, "Windows-more");
             await Press("Time zone");
             Picture(window, "Zone");
-            view.Press(Pad.Down); view.Press(Pad.A); await Settle(300);
+            view.Press(Pad.Down); view.Press(Pad.A); await Settle(40);
             Assert.StartsWith("Zone ", asked[^1]);
 
-            view.Show("Screen"); await Settle(300);
+            view.Show("Screen"); await Settle(40);
             await Press("Size of text and apps"); await Press("Size of text and apps 125 %");
             await Press("Night light"); await Press("Night light Always on");
             Picture(window, "Screen-more");
@@ -914,12 +1517,13 @@ public class PanelTests
         var machine = new CountingMachine();
         return Run(async (view, _) =>
         {
-            view.Show("Windows");
-            await Settle(400);
+            view.Show("System");
+            await Settle(20);
             var row = view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Wi-Fi networks");
             row.Focus();
             machine.Windows = machine.ReadWindows() with { Volume = 77, Hdr = null, Wifi = null };
-            await Settle(1400);
+            view.TickNow();
+            await Settle(80);
             Assert.Contains("77 %", AllText(view));
             Assert.DoesNotContain("HDR", AllText(view));
             Assert.Equal("Wi-Fi networks", Avalonia.Automation.AutomationProperties.GetName(view.GetVisualDescendants().OfType<Button>().First(b => b.IsFocused)));
@@ -935,21 +1539,21 @@ public class PanelTests
             ToggleSwitch Switch(string name) => view.GetVisualDescendants().OfType<ToggleSwitch>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
             async Task Open()
             {
-                view.Show("Windows"); await Settle(400);
+                view.Show("System"); await Settle(20);
                 view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Windows services").Focus();
-                view.Press(Pad.A); await Settle(400);
+                view.Press(Pad.A); await Settle(20);
             }
             view.ChangeAsked += (_, change, _) => change();
             await Open();
-            Switch("Print Spooler").Focus(); view.Press(Pad.A); await Settle(100);
+            Switch("Print Spooler").Focus(); view.Press(Pad.A); await Settle(20);
             Assert.Equal(["Service Spooler False"], machine.Asked);
             await Open();
             Assert.True(Switch("Print Spooler").IsChecked == false && AllText(view).Contains("Turned off here: 1"));
             Picture(window, "Services-off");
             // High risk has no switch at all.
-            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "High").Focus(); view.Press(Pad.A); await Settle(200);
+            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "High").Focus(); view.Press(Pad.A); await Settle(40);
             Assert.True(view.GetVisualDescendants().OfType<ToggleSwitch>().Count() == 0 && AllText(view).Contains("always stay on"));
-            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Turn all back on").Focus(); view.Press(Pad.A); await Settle(100);
+            view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Turn all back on").Focus(); view.Press(Pad.A); await Settle(20);
             Assert.Equal("Service all True", machine.Asked[^1]);
             await Open();
             Assert.DoesNotContain("Turned off here", AllText(view));
@@ -963,13 +1567,14 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(200); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             OverlaySettings Now() => machine.PowerSettings.Overlay;
-            view.Show("Overlay"); await Settle(300);
+            view.Show("Overlay"); await Settle(40);
             await Press("Overlay 2");
             Assert.DoesNotContain("Own level", AllText(view));
             machine.Game = new("Example game", false, false, null);
-            await Settle(1400);
+            view.TickNow();
+            await Settle(80);
             await Press("Own level");
             await Press("Overlay 4");
             Picture(window, "Overlay-own");
@@ -986,8 +1591,8 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(400); }
-            view.Show("Graphics"); await Settle(300);
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(20); }
+            view.Show("Graphics"); await Settle(40);
             await Press("OptiScaler");
             // The first by name has XeSS itself.
             Assert.Contains("XeSS is there already", AllText(view));
@@ -1002,7 +1607,7 @@ public class PanelTests
             Assert.Equal(new OptiSettings(-1, 1.5, false, 3, "dlssg", false), machine.Opti.Look(game).Settings);
             Assert.True(Named("Render resolution").IsFocused);
             view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Content is Visual v && AllText(v).StartsWith("If something")).Focus();
-            view.Press(Pad.A); await Settle(300);
+            view.Press(Pad.A); await Settle(40);
             Assert.True(Named("Show an NVIDIA card").IsFocused);
             Picture(window, "Opti-setup");
             await Press("Remove");
@@ -1011,7 +1616,7 @@ public class PanelTests
             Assert.Contains("Anti-cheat was found", AllText(view));
             Assert.DoesNotContain("Add to this game", AllText(view));
             Picture(window, "Opti-no");
-            machine.OptiStep = "Downloading OptiScaler, about 70 MB…"; await Settle(1300);
+            machine.OptiStep = "Downloading OptiScaler, about 70 MB…"; view.TickNow(); await Settle(80);
             Assert.Contains("Downloading", AllText(view));
             view.Press(Pad.B); await Settle();
             Assert.Contains("Intel graphics", AllText(view));
@@ -1025,29 +1630,29 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
-            view.Show("Power"); await Settle(300);
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
+            view.Show("Power"); await Settle(40);
             await Press("CPU boost Off");
             Picture(window, "Power-boost");
-            view.Show("Screen"); await Settle(400);
+            view.Show("Screen"); await Settle(20);
             await Press("Picture preset"); await Press("Picture preset Warm");
             Picture(window, "Screen-picture");
             Assert.False(Named("Power when docked").IsEnabled);
             machine.PowerSettings.Choice = PowerChoice.Balanced;
-            view.Show("Screen"); await Settle(400);
+            view.Show("Screen"); await Settle(20);
             await Press("Power when docked"); await Press("Power when docked Turbo");
             Picture(window, "Screen-docked");
-            view.Show("Graphics"); await Settle(400);
+            view.Show("Graphics"); await Settle(20);
             await Press("Smooth edges"); await Press("Smooth edges Instead of MSAA");
             Picture(window, "Graphics-edges");
             Assert.Equal(["Boost False", "Picture Warm", "Docked Turbo", "Edges 1"], machine.Asked);
             var stock = 0;
             view.StockAsked += () => stock++;
-            view.Press(Pad.Y); await Settle(200);
-            view.GetVisualDescendants().OfType<Button>().First(b => AllText(b).StartsWith("Back to stock")).Focus(); view.Press(Pad.A); await Settle(200);
+            view.Press(Pad.Y); await Settle(40);
+            view.GetVisualDescendants().OfType<Button>().First(b => AllText(b).StartsWith("Back to stock")).Focus(); view.Press(Pad.A); await Settle(40);
             Assert.Equal(0, stock);
             Picture(window, "Stock");
-            view.Press(Pad.A); await Settle(100);
+            view.Press(Pad.A); await Settle(20);
             Assert.Equal(1, stock);
         }, machine);
     }
@@ -1062,33 +1667,37 @@ public class PanelTests
             view.DriverAsked += asked.Add;
             view.CloseAsked += () => closed++;
             view.Show("Graphics");
-            await Settle(400);
+            await Settle(20);
             view.GetVisualDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Graphics driver").Focus();
-            await Settle(50);
-            view.Press(Pad.A); await Settle(300);
+            await Settle(20);
+            view.Press(Pad.A); await Settle(40);
             Assert.Empty(machine.Asked);
             Picture(window, "Driver-get");
-            view.Press(Pad.A); await Settle(100);
+            view.Press(Pad.A); await Settle(20);
             Assert.True(closed == 1 && machine.Asked is ["Page"]);
             // The browser has it now.
             machine.Driver = machine.Driver with { Found = new("32.0.101.9261", "x"), Step = DriverStep.Checking };
-            await Settle(1300);
+            view.TickNow();
+            await Settle(80);
             Picture(window, "Driver-check");
             machine.Driver = machine.Driver with { Step = DriverStep.Ready };
-            await Settle(1300);
+            view.TickNow();
+            await Settle(80);
             Assert.Empty(asked);
             Picture(window, "Driver-ready");
             Assert.True(view.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Install").IsFocused);
-            view.Press(Pad.A); await Settle(100);
+            view.Press(Pad.A); await Settle(20);
             machine.Driver = machine.Driver with { NoPoint = true, Problem = "Windows could not make a restore point" };
-            await Settle(1300);
+            view.TickNow();
+            await Settle(80);
             Picture(window, "Driver-point");
-            view.Press(Pad.A); await Settle(100);
+            view.Press(Pad.A); await Settle(20);
             Assert.Equal([false, true], asked);
             machine.Driver = new("32.0.101.9261", null, DriverStep.Nothing, null, "32.0.101.8826", false);
-            await Settle(1300);
+            view.TickNow();
+            await Settle(80);
             Assert.Contains("Before the last update", AllText(view));
-            view.Press(Pad.B); await Settle(100);
+            view.Press(Pad.B); await Settle(20);
             Assert.True(view.Tab == "Graphics" && !view.HasPage);
         }, machine);
     }
@@ -1100,16 +1709,16 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && (Avalonia.Automation.AutomationProperties.GetName(b) ?? (b as Button)?.Content as string) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             view.Show("Screen");
-            await Settle(300);
+            await Settle(40);
             Assert.True(Named("Brightness").IsFocused);
             Picture(window, "Screen");
-            view.Press(Pad.Right); await Settle(200);
-            view.Press(Pad.Left); await Settle(200);
+            view.Press(Pad.Right); await Settle(40);
+            view.Press(Pad.Left); await Settle(40);
             Assert.Equal(["Bright 75", "Bright 70"], machine.Asked);
             // Nothing is dark while the brightness changes.
-            await Settle(200);
+            await Settle(40);
             Picture(window, "Screen-bright");
             await Press("Refresh rate 60");
             Assert.True(Named("Refresh rate 60").IsFocused);
@@ -1123,12 +1732,12 @@ public class PanelTests
             // Another screen can stay black, so it asks.
             machine.OtherScreen = true;
             view.Show("Screen");
-            await Settle(300);
+            await Settle(40);
             await Press("Refresh rate 120");
             Assert.True(Named("Keep").IsFocused);
             Picture(window, "Screen-keep");
-            view.Press(Pad.Right); await Settle(50);
-            view.Press(Pad.A); await Settle(300);
+            view.Press(Pad.Right); await Settle(20);
+            view.Press(Pad.A); await Settle(40);
             await Press("Refresh rate 100");
             await Press("Keep");
             Assert.Equal(["1280 800 120 try", "1280 800 60 try", "1280 800 100 try", "1280 800 100 keep"], machine.Asked[5..]);
@@ -1145,29 +1754,30 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             async Task Choose(string name, string value) { await Press(name); await Press($"{name} {value}"); }
             bool Shows(string name, string value) => AllText(Named(name)) == value;
             view.Show("Graphics");
-            await Settle(400);
+            await Settle(20);
             Assert.False(Named("XeSS frame generation").IsEnabled);
             await Press("Frame sync");
             Assert.True(Named("Frame sync Game decides").IsFocused);
             Picture(window, "Graphics-list");
             // B closes the list first, and changes nothing.
             view.Press(Pad.B);
-            await Settle(100);
+            await Settle(20);
             Assert.True(!view.HasPage && view.Tab == "Graphics" && Named("Frame sync").IsFocused && !AllText(view).Contains("Smooth hides"));
             await Press("Frame sync");
-            view.Press(Pad.Down); await Settle(50);
-            view.Press(Pad.A); await Settle(300);
+            view.Press(Pad.Down); await Settle(20);
+            view.Press(Pad.A); await Settle(40);
             await Press("Low latency Boost");
             Assert.Equal(["FrameSync 4", "LowLatency 2"], machine.Asked);
             Assert.True(Shows("Frame sync", "VSync") && Named("Low latency Boost").Classes.Contains("accent") && Named("Low latency Boost").IsFocused);
             Picture(window, "Graphics-all");
             // The game is found later, without a press.
             machine.Game = new("Example game", true, false, null);
-            await Settle(1400);
+            view.TickNow();
+            await Settle(80);
             Assert.Contains("Now the same as all games", AllText(view));
             await Press("Own settings");
             await Press("Low latency Off");
@@ -1178,7 +1788,7 @@ public class PanelTests
             Picture(window, "Graphics-own");
             machine.GameDraws = DrawsWith.DirectX12;
             view.Show("Graphics");
-            await Settle(400);
+            await Settle(20);
             Assert.Contains("Not in DirectX 12 games", AllText(view));
             Picture(window, "Graphics-12");
             await Press("Sharpness");
@@ -1189,7 +1799,7 @@ public class PanelTests
             // Another tab takes an open list away.
             await Press("Frame sync");
             view.Press(Pad.RB);
-            await Settle(100);
+            await Settle(20);
             Assert.True(view.Tab == "Overlay" && !AllText(view).Contains("Smooth hides"));
         }, machine);
     }
@@ -1201,7 +1811,7 @@ public class PanelTests
         return Run(async (view, window) =>
         {
             Control Named(string name) => view.GetVisualDescendants().OfType<Control>().First(b => Equals(b.Tag, Ui.Nav) && b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
-            async Task Press(string name) { Named(name).Focus(); await Settle(30); view.Press(Pad.A); await Settle(300); }
+            async Task Press(string name) { Named(name).Focus(); await Settle(20); view.Press(Pad.A); await Settle(40); }
             async Task Choose(string value) { await Press("FPS limit"); await Press($"FPS limit {value}"); }
             string Shown() => AllText(Named("FPS limit"));
             bool? asked = null;
@@ -1210,7 +1820,7 @@ public class PanelTests
             machine.SetGraphics(GraphicsField.FrameLimit, 30);
             machine.Asked.Clear();
             view.Show("Graphics");
-            await Settle(400);
+            await Settle(20);
             Assert.Contains("Needs RTSS", AllText(view));
             Assert.DoesNotContain("30 FPS", AllText(view));
             Picture(window, "Limit-setup");
@@ -1220,7 +1830,7 @@ public class PanelTests
 
             machine.Limiter = LimiterState.Ready;
             view.Show("Graphics");
-            await Settle(400);
+            await Settle(20);
             Assert.Equal("Off", Shown());
             await Press("FPS limit");
             Picture(window, "Limit-list");
@@ -1231,25 +1841,27 @@ public class PanelTests
             await Choose("Another number");
             Named("Another number").Focus();
             for (var i = 0; i < 3; i++) view.Press(Pad.Right);
-            await Settle(1200);
+            for (var i = 0; i < 30 && !machine.Asked.Contains("Limit 43"); i++) await Settle(40);
             Assert.Equal(["Limit 40", "Limit 43"], machine.Asked);
             Assert.True(Shown() == "43 FPS" && Named("Another number").IsFocused);
 
             machine.Game = new("Example game", false, false, null);
-            await Settle(1400);
+            view.TickNow();
+            await Settle(80);
             Picture(window, "Limit-game");
             Named("Another number").Focus();
-            view.Press(Pad.Down); await Settle(50);
-            view.Press(Pad.A); await Settle(400);
+            view.Press(Pad.Down); await Settle(20);
+            view.Press(Pad.A); await Settle(20);
             Assert.True(view.HasPage && Named("Limit this game").IsFocused);
             Picture(window, "Limit-rtss");
             await Press("Limit this game");
             Assert.Equal("Stays out True", machine.Asked[^1]);
-            view.Press(Pad.B); await Settle(400);
+            view.Press(Pad.B); await Settle(20);
             Assert.True(!view.HasPage);
             Assert.Contains("Off in Example game", AllText(view));
             machine.Game = new("Online example", false, false, Games.HasGuard);
-            await Settle(1400);
+            view.TickNow();
+            await Settle(80);
             Assert.Contains("because of anti-cheat", AllText(view));
 
             machine.LimitProblem = "RTSS doesn't start (1)";
@@ -1258,7 +1870,7 @@ public class PanelTests
             Assert.Equal("43 FPS", Shown());
             Assert.DoesNotContain("Remove", AllText(view));
             view.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && AllText(b).StartsWith("RTSS")).Focus();
-            view.Press(Pad.A); await Settle(400);
+            view.Press(Pad.A); await Settle(20);
             await Press("Remove the FPS limit");
             Assert.False(asked);
         }, machine);

@@ -12,7 +12,12 @@ namespace AtlasControl;
 /// <summary>What a page needs from the panel.</summary>
 /// <param name="Open">Shows a page: where Back goes, the page, and what to do every second.</param>
 /// <param name="Ask">A change that needs the panel out of the way, because Windows asks something.</param>
-internal sealed record PageHost(IMachine Machine, Action<Action, Control, Action?> Open, Func<string, string, Control> Head, Action<string, Func<string?>, string> Ask);
+internal sealed record PageHost(IMachine Machine, Action<Action, Control, Action?> Open, Func<string, string, Control> Head, Action<string, Func<string?>, string> Ask)
+{
+    public Func<string, string, Control, Control>? HeadWith { get; init; }
+    public Action<Control, Control?>? ShowModal { get; init; }
+    public Action? CloseModal { get; init; }
+}
 
 /// <summary>A page that is drawn again when something changed, and keeps the controller where it was.</summary>
 internal abstract class LivePage
@@ -51,7 +56,8 @@ internal abstract class LivePage
         if (visible) Dispatcher.UIThread.Post(() =>
         {
             var all = Body.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav) && c.IsEffectivelyVisible).ToList();
-            (all.FirstOrDefault(c => at is not null && AutomationProperties.GetName(c) == at) ?? all.FirstOrDefault())?.Focus(NavigationMethod.Directional);
+            var first = all.FirstOrDefault(c => !c.Classes.Contains("pageback")) ?? all.FirstOrDefault();
+            (all.FirstOrDefault(c => at is not null && AutomationProperties.GetName(c) == at) ?? first)?.Focus(NavigationMethod.Directional);
         }, DispatcherPriority.Loaded);
     }
 }
@@ -150,14 +156,15 @@ internal sealed class KeysPage
     private readonly bool _digits;
     private bool _big, _signs;
 
-    public KeysPage(PageHost host, string title, string sub, string done, Func<string, bool> fits, bool digits, Action<string> then)
+    public KeysPage(PageHost host, string title, string sub, string done, Func<string, bool> fits, bool digits, Action<string> then, bool plainText = false, string initial = "")
     {
         (_host, _digits) = (host, digits);
         AutomationProperties.SetName(_text, title);
         // The password is on the screen only when the user wants to see it.
-        if (!digits) _text.PasswordChar = '•';
+        if (!digits && !plainText) _text.PasswordChar = '•';
+        if (plainText) { _text.MaxLength = 512; _text.Text = initial; _text.CaretIndex = initial.Length; }
         _done = LiveName(Ui.Button(done, () => { if (fits(_text.Text ?? "")) then(_text.Text!); }, true), done);
-        _done.IsEnabled = fits("");
+        _done.IsEnabled = fits(_text.Text ?? "");
         _text.TextChanged += (_, _) => _done.IsEnabled = fits(_text.Text ?? "");
         _text.KeyDown += (_, e) => { if (e.Key == Key.Enter && _done.IsEnabled) { e.Handled = true; then(_text.Text!); } };
         // Typed on a real keyboard while a key of the panel has the focus
@@ -170,7 +177,7 @@ internal sealed class KeysPage
         }, RoutingStrategies.Bubble, true);
         _page.Children.Add(host.Head(title, sub));
         _page.Children.Add(_text);
-        if (!digits) _page.Children.Add(Ui.CardOf(Ui.Row("Show the password", null, LiveName(Ui.Switch(false, on => _text.PasswordChar = on ? default : '•'), "Show the password"))));
+        if (!digits && !plainText) _page.Children.Add(Ui.CardOf(Ui.Row("Show the password", null, LiveName(Ui.Switch(false, on => _text.PasswordChar = on ? default : '•'), "Show the password"))));
         _page.Children.Add(_keys);
         Keys();
         _done.HorizontalAlignment = HorizontalAlignment.Stretch;

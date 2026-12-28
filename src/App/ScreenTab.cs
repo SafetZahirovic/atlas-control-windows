@@ -163,7 +163,8 @@ internal sealed class ScreenTab
         Dispatcher.UIThread.Post(() =>
         {
             var all = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
-            (all.FirstOrDefault(c => at is not null && (AutomationProperties.GetName(c) ?? (c as Button)?.Content as string) == at) ?? all.FirstOrDefault())?.Focus(Avalonia.Input.NavigationMethod.Directional);
+            var first = all.FirstOrDefault(c => !c.Classes.Contains("pageback")) ?? all.FirstOrDefault();
+            (all.FirstOrDefault(c => at is not null && (AutomationProperties.GetName(c) ?? (c as Button)?.Content as string) == at) ?? first)?.Focus(Avalonia.Input.NavigationMethod.Directional);
         }, DispatcherPriority.Loaded);
         static string Name((int Width, int Height) z) => $"{z.Width} × {z.Height}";
     }

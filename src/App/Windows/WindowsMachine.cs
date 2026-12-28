@@ -126,6 +126,8 @@ internal sealed partial class WindowsMachine : IMachine
     public void PauseGame() => Pausing.Pause();
     public void GameGoesOn() => Pausing.GoOn();
 
+    public void SaveOptionalApps() => Settings.Save(PowerSettings);
+
     public void SetPauseGames(bool on)
     {
         PowerSettings.PauseGames = on;

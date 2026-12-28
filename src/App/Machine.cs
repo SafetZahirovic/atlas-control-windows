@@ -22,6 +22,7 @@ public interface IMachine
     /// <summary>From the power controller of the Atlas. Null when it can't be read. Not for the window's own thread.</summary>
     PowerValues? Power();
     PowerSettings PowerSettings { get; }
+    void SaveOptionalApps() { }
     /// <summary>Keeps the chosen power mode from now on.</summary>
     void KeepPower();
     /// <summary>Puts the power mode back to what it was before this app.</summary>

@@ -4,7 +4,7 @@ using AtlasControl.Core;
 namespace AtlasControl.Windows;
 
 /// <summary>Volume, microphone, and where the sound comes from.</summary>
-internal static class Sound
+internal static partial class Sound
 {
     private const int Out = 0, In = 1, Usual = 0;
     private static Guid _none;

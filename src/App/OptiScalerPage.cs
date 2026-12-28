@@ -91,7 +91,7 @@ internal sealed class OptiScalerPage
     private void Show(string? next = null)
     {
         // The same button keeps the controller, because the page is drawn again.
-        var old = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
+        var old = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav) && !c.Classes.Contains("pageback")).ToList();
         var at = old.FirstOrDefault(c => c.IsFocused) is { } f ? next ?? AutomationProperties.GetName(f) ?? "" : null;
         var parts = new List<Control> { _head };
         if (_wrong is not null) { var w = Ui.Note(_wrong + "."); w.Foreground = Ui.Warn; parts.Add(w); }
@@ -103,9 +103,9 @@ internal sealed class OptiScalerPage
         if (at is null && old.Count > 0) return;
         Dispatcher.UIThread.Post(() =>
         {
-            var all = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
-            // Not the back button at the top, which is there while the rest is still being looked at
-            var first = all.Skip(1).FirstOrDefault() ?? all.FirstOrDefault();
+            // The back button at the top stays reachable but does not take the first focus.
+            var all = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav) && !c.Classes.Contains("pageback")).ToList();
+            var first = all.FirstOrDefault();
             (at is { Length: > 0 } and not "Back" ? all.FirstOrDefault(c => AutomationProperties.GetName(c) == at) ?? first : first)?.Focus(Avalonia.Input.NavigationMethod.Directional);
         }, DispatcherPriority.Loaded);
     }

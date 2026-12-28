@@ -23,6 +23,11 @@ public static class PowerPlan
 
 public sealed class PowerSettings
 {
+    public string[] HiddenTabs { get; set; } = [];
+    public bool DiscordEnabled { get; set; }
+    public int? DiscordVolume { get; set; }
+    public int? OtherAppsVolume { get; set; }
+    public bool SteamInstallEnabled { get; set; }
     public PowerChoice Choice { get; set; }
     /// <summary>The mode while a TV or monitor is connected. None is the same as without it.</summary>
     public PowerChoice Docked { get; set; }

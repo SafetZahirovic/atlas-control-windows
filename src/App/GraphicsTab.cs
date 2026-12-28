@@ -141,7 +141,8 @@ internal sealed class GraphicsTab
         Dispatcher.UIThread.Post(() =>
         {
             var all = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
-            (all.FirstOrDefault(c => at is not null && AutomationProperties.GetName(c) == at) ?? (fresh ? all.FirstOrDefault() : null))?.Focus(Avalonia.Input.NavigationMethod.Directional);
+            var first = all.FirstOrDefault(c => !c.Classes.Contains("pageback"));
+            (all.FirstOrDefault(c => at is not null && AutomationProperties.GetName(c) == at) ?? (fresh ? first : null))?.Focus(Avalonia.Input.NavigationMethod.Directional);
         }, DispatcherPriority.Loaded);
     }
 

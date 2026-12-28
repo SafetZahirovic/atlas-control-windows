@@ -15,10 +15,13 @@ public sealed class Controller(IMachine machine, Action exit)
     private readonly ButtonListener _buttons = new(c => BackCombos.For(machine.PowerSettings.ShortcutKeys, c));
     private Overlay _overlay = null!;
     private PadReader? _pads;
+    private readonly DiscordClient _discord = DiscordClient.Shared;
     private PanelView? _view;
     private Window? _window;
     private nint _before;
-    private bool _open, _moving;
+    private bool _open, _moving, _mixBusy;
+    private string? _mixProblem;
+    private readonly DispatcherTimer _audioMix = new() { Interval = TimeSpan.FromSeconds(2) };
     private long _lastToggle = -1000, _lastBar = -1000;
     // Windows can bring the taskbar back at any time, for example when it loses the focus.
     private readonly DispatcherTimer _taskbar = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -36,6 +39,7 @@ public sealed class Controller(IMachine machine, Action exit)
         _overlay = new(machine, () => _window?.Screens);
         _view = new PanelView(machine);
         _view.CloseAsked += Close;
+        _view.AppAsked += OpenApp;
         _view.ExitAsked += async () => { await Task.Run(machine.ReleasePower); exit(); };
         _view.KeyboardAsked += () => { Close(); DispatcherTimer.RunOnce(Keyboard, TimeSpan.FromMilliseconds(450)); };
         _view.SaveAsked += Save;
@@ -62,6 +66,24 @@ public sealed class Controller(IMachine machine, Action exit)
         _window.Closing += (_, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Close(); } };
 
         if (!OperatingSystem.IsWindows()) return;
+        _audioMix.Tick += async (_, _) =>
+        {
+            var settings = machine.PowerSettings;
+            if (_mixBusy || !settings.DiscordEnabled || settings.DiscordVolume is null && settings.OtherAppsVolume is null) return;
+            _mixBusy = true;
+            try
+            {
+                await Task.Run(() => Sound.Mix(settings.DiscordVolume, settings.OtherAppsVolume, true));
+                _mixProblem = null;
+            }
+            catch (Exception e)
+            {
+                if (_mixProblem != e.Message) Log.Add("Discord audio mix: " + e.Message);
+                _mixProblem = e.Message;
+            }
+            finally { _mixBusy = false; }
+        };
+        _audioMix.Start();
         Taskbar.Back();
         _taskbar.Tick += (_, _) => TaskbarAway();
         // Also when the app is closed from the panel.
@@ -79,6 +101,9 @@ public sealed class Controller(IMachine machine, Action exit)
         _pads.KeyboardKey += () => Dispatcher.UIThread.Post(Keyboard);
         _pads.Panel += p => Dispatcher.UIThread.Post(() => { if (_open) _view.Press(p); });
         _pads.Start();
+        if (OperatingSystem.IsWindows() && !machine.PowerSettings.DiscordEnabled && DiscordClient.Shared.Installed)
+            _ = Task.Run(async () => { try { await DiscordClient.Shared.Uninstall(); } catch (Exception e) { Log.Add("Discord uninstall: " + e.Message); } });
+        else _discord.Watch();
     }
 
     private void OnShortcut(int does)
@@ -309,7 +334,62 @@ public sealed class Controller(IMachine machine, Action exit)
         window.RequestAnimationFrame(Frame);
     }
 
-    public async void Close()
+    private async void OpenApp(AppRequest request)
+    {
+        if (!_open || _moving || !OperatingSystem.IsWindows()) return;
+        var steam = request.Target == AppTarget.Steam;
+        if (!(steam ? machine.PowerSettings.SteamInstallEnabled : machine.PowerSettings.DiscordEnabled)) return;
+        await ClosePanel();
+        try
+        {
+            if (steam)
+            {
+                await Task.Run(() => SteamInstall.Check(request.Account, request.Game!));
+                if (_open || !machine.PowerSettings.SteamInstallEnabled) return;
+                Process.Start(new ProcessStartInfo(request.Game!.InstallUri) { UseShellExecute = true })?.Dispose();
+                _pads?.Assist(AppTarget.Steam);
+            }
+            else
+            {
+                var window = await _discord.Login(request.QrLogin);
+                if (_open || !machine.PowerSettings.DiscordEnabled) return;
+                _pads?.Assist(AppTarget.Discord, window);
+                _buttons.BringToFront(window);
+                if (request.QrLogin) _ = WaitForDiscordLogin(window);
+            }
+            Toast.Show(steam ? "Confirm in Steam" : "Discord", request.QrLogin ? "Scan with the Discord mobile app and approve on your phone" : "Right stick moves · RT clicks · X opens the keyboard");
+        }
+        catch (AppProblem problem) { Toast.Show(steam ? "Couldn’t install" : "Discord", problem.Message); }
+        catch (Exception) { Toast.Show("Couldn’t open the app", "Check that it’s installed and signed in."); }
+    }
+
+    private async Task WaitForDiscordLogin(nint window)
+    {
+        for (var i = 0; i < 150 && !_open && machine.PowerSettings.DiscordEnabled; i++)
+        {
+            await Task.Delay(2000);
+            if (_open) return;
+            try
+            {
+                var state = await _discord.Call("qr");
+                if (!state.TryGetProperty("signedIn", out var signedIn) || !signedIn.GetBoolean()) continue;
+                var wasFront = Native.GetForegroundWindow() == window;
+                // Close the login window to the tray; the client keeps running for calls.
+                await _discord.Call("close");
+                if (wasFront && !_open)
+                {
+                    _view!.Show("Discord");
+                    Toggle("Discord signed in");
+                }
+                return;
+            }
+            catch (Exception) { /* Login can briefly navigate or reconnect. */ }
+        }
+    }
+
+    public async void Close() => await ClosePanel();
+
+    private async Task ClosePanel()
     {
         if (!_open || _moving) return;
         _moving = true;
@@ -322,7 +402,7 @@ public sealed class Controller(IMachine machine, Action exit)
         var mine = OperatingSystem.IsWindows() && _window!.TryGetPlatformHandle()?.Handle == Native.GetForegroundWindow();
         // Give the focus back only if the user has not gone somewhere else.
         // Not to the taskbar: it stays on the screen as long as it is the active one.
-        if (mine && _before != 0 && !Native.IsTaskbar(_before)) Native.SetForegroundWindow(_before);
+        if (mine && _before != 0 && Native.IsWindowVisible(_before) && !Native.IsTaskbar(_before)) Native.SetForegroundWindow(_before);
         _window!.Hide();
         _taskbar.Stop();
         if (OperatingSystem.IsWindows()) Taskbar.Back();

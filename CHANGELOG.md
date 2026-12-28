@@ -2,6 +2,12 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.1.4
+
+- **Discord in the panel, optional.** Turn on **Discord** in **Y → Tabs**. Atlas explains that it uses Vesktop, a separate client, and asks before installing it; turning Discord off removes Vesktop and its data again. Scan one QR code with the Discord mobile app to sign in. Atlas suppresses Discord's background passkey prompt, so Windows won't ask you to choose a passkey. Browse servers and channels, read and write messages, join voice channels and use mute, deafen and leave-call controls. An audio balance card sets Discord's volume and the level of the other apps separately. Calls keep running when the panel closes.
+- **Steam in the panel, optional.** Turn on **Steam** in **Y → Tabs** to browse your local Steam library. Games are grouped into **Downloading**, **Installed** and **To download**; a search icon at the top opens a centered search modal, and each game page shows its DLC list. Install a missing game to a drive you choose, with QR sign-in through the Steam Mobile App only once — Atlas remembers the Steam login on that device and reuses it. Downloads run in the background while you browse and show live progress on the Steam page. Owned DLC content is downloaded with the base game. Uninstall installed games from their page. Saves and screenshots stay in Steam, which still needs to be running for games that require it.
+- Tabs can be shown or hidden under **Y → Tabs**, with **System** last. Pressing B on a page keeps regular navigation separate from the **Back** header button.
+
 ## 0.1.3
 
 - **Fixed the desktop mode cursor in Xbox mode.** When Windows reports no stick movement, Atlas Control reads the Atlas 8 controller directly. Tested with Steam in front. Press M1 + M2, release both buttons and move the right stick.

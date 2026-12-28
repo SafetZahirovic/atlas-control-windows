@@ -1,4 +1,5 @@
 using AtlasControl.Core;
+using AtlasControl.Windows;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -16,7 +17,7 @@ namespace AtlasControl;
 /// <summary>The dark layer and the panel that slides in from the right.</summary>
 public sealed class PanelView : UserControl
 {
-    public static readonly string[] Tabs = ["Power", "Screen", "Graphics", "Overlay", "Lights", "Controls", "Windows"];
+    public static readonly string[] Tabs = ["Power", "Screen", "Graphics", "Overlay", "Lights", "Controls", "System"];
     public const double PanelWidth = 480;
     private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(250);
 
@@ -24,24 +25,36 @@ public sealed class PanelView : UserControl
     private readonly Border _scrim, _panel;
     private readonly TranslateTransform _move = new(PanelWidth + 40, 0);
     private readonly ScrollViewer _scroll = new() { Padding = new(14, 12), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private readonly List<Button> _tabButtons = [];
+    private const double TabWidth = 66, TabFadeLeftWidth = 32, TabFadeRightWidth = 58;
+    private readonly StackPanel _nav = new() { Orientation = Orientation.Horizontal };
+    private readonly ScrollViewer _navScroll;
+    private readonly Border _navFadeLeft, _navFadeRight;
+    private string[] _visible = [];
+    private bool _reloadTab;
     // Shows where the controller is. It lies on the page itself, so it scrolls along.
     private readonly Border _frame = new() { BorderBrush = Brushes.White, BorderThickness = new(2.5), CornerRadius = new(9), IsHitTestVisible = false, IsVisible = false };
+    private readonly Border _modalFrame = new() { BorderBrush = Brushes.White, BorderThickness = new(2.5), CornerRadius = new(9), IsHitTestVisible = false, IsVisible = false };
     private readonly Canvas _above = new() { IsHitTestVisible = false };
     private readonly Panel _page = new();
     // The list of a drop-down. It covers the page, so a touch beside it closes it.
     private readonly Panel _menu = new() { Background = Brushes.Transparent, IsVisible = false };
+    private readonly Panel _modalHost = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Background = Brush.Parse("#99000000"), IsVisible = false };
+    private readonly Canvas _modalAbove = new() { IsHitTestVisible = false };
+    private Control? _modalReturn;
     private Button? _menuOf;
     private bool _touch;
     private readonly TextBlock _status = Ui.Text("", 14, Ui.Dim), _backHint = Ui.Text("Close", 13, Ui.Dim);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Action? _refresh, _goBack;
+    private bool _discordRemoving;
     /// <summary>Makes the rest dark again, after the brightness was changed.</summary>
     private readonly DispatcherTimer _dark = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
     public string Tab { get; private set; } = "Power";
     public bool HasPage => _goBack is not null;
 
+    internal event Action<AppRequest>? AppAsked;
+    internal OptionalApps Apps { get; }
     public event Action? CloseAsked, ExitAsked, KeyboardAsked, SaveAsked;
     public event Action? OverlayChanged, TabShown;
     public event Action<bool>? FrameRightAsked, DesktopModeAsked, OnlyAtlasControlAsked, FanControlAsked, AcerAsked, LimiterAsked, DriverAsked;
@@ -50,9 +63,29 @@ public sealed class PanelView : UserControl
     public PanelView(IMachine machine)
     {
         _machine = machine;
+        Apps = new(Host, () => CloseAsked?.Invoke(), request => AppAsked?.Invoke(request));
         _scrim = new Border { Background = Brush.Parse("#8C000000"), Opacity = 0, Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = Slide }] };
         _scrim.PointerPressed += (_, e) => { e.Handled = true; CloseAsked?.Invoke(); };
         _move.Transitions = [new DoubleTransition { Property = TranslateTransform.XProperty, Duration = Slide, Easing = new CubicEaseOut() }];
+        _navScroll = new ScrollViewer
+        {
+            Content = _nav, Focusable = false,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        _navFadeLeft = NavFade(false);
+        _navFadeRight = NavFade(true);
+        _navScroll.ScrollChanged += (_, _) => UpdateNavFades();
+        _navScroll.SizeChanged += (_, _) => UpdateNavFades();
+        _navScroll.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            var max = Math.Max(0, _navScroll.Extent.Width - _navScroll.Viewport.Width);
+            if (max <= 0) return;
+            var delta = e.Delta.X != 0 ? e.Delta.X : e.Delta.Y;
+            if (delta == 0) return;
+            _navScroll.Offset = new Vector(Math.Clamp(_navScroll.Offset.X - delta * 56, 0, max), 0);
+            UpdateNavFades();
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
 
         var header = new DockPanel { Margin = new(20, 10, 10, 6) };
         var close = HeaderButton("Close", () => CloseAsked?.Invoke());
@@ -66,18 +99,7 @@ public sealed class PanelView : UserControl
         title.VerticalAlignment = VerticalAlignment.Center;
         header.Children.AddRange([close, settings, _status, title]);
 
-        var nav = new UniformGrid { Rows = 1, Margin = new(8, 0) };
-        foreach (var t in Tabs)
-        {
-            var b = new Button
-            {
-                Classes = { "tab" }, Focusable = false, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
-                Content = new StackPanel { Spacing = 3, Children = { Ui.Icon(t), new TextBlock { Text = t, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center } } }
-            };
-            b.Click += (_, _) => Show(t);
-            _tabButtons.Add(b);
-            nav.Children.Add(b);
-        }
+        BuildTabs();
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Margin = new(18, 9) };
         foreach (var (keys, what) in new (string[], TextBlock)[] { (["LB", "RB"], Ui.Text("Tabs", 13, Ui.Dim)), (["A"], Ui.Text("Select", 13, Ui.Dim)), (["B"], _backHint), (["Y"], Ui.Text("App settings", 13, Ui.Dim)) })
@@ -89,29 +111,105 @@ public sealed class PanelView : UserControl
         }
 
         var body = new Grid { RowDefinitions = new("Auto,Auto,*,Auto") };
-        var navLine = new Border { BorderBrush = Ui.Line, BorderThickness = new(0, 0, 0, 1), Child = nav };
+        var navGrid = new Grid { Margin = new(8, 0), Children = { _navScroll, _navFadeLeft, _navFadeRight } };
+        var navLine = new Border { BorderBrush = Ui.Line, BorderThickness = new(0, 0, 0, 1), Child = navGrid };
         var footLine = new Border { BorderBrush = Ui.Line, BorderThickness = new(0, 1, 0, 0), Child = footer };
         Grid.SetRow(navLine, 1);
         Grid.SetRow(_scroll, 2);
         Grid.SetRow(footLine, 3);
         body.Children.AddRange([header, navLine, _scroll, footLine]);
         _panel = new Border { Width = PanelWidth, HorizontalAlignment = HorizontalAlignment.Right, Background = Ui.Back, BorderBrush = Ui.Line, BorderThickness = new(1, 0, 0, 0), RenderTransform = _move, Child = body };
-        Content = new Panel { Children = { _scrim, _panel } };
+        Content = new Panel { Children = { _scrim, _panel, _modalHost } };
         _timer.Tick += (_, _) => Tick();
         _dark.Tick += (_, _) => { _dark.Stop(); if (_timer.IsEnabled && Tab != "Overlay") _scrim.Opacity = 1; };
         _above.Children.Add(_frame);
         _scroll.Content = _page;
         _page.LayoutUpdated += (_, _) => PlaceFrame();
         _page.AddHandler(GotFocusEvent, (_, _) => PlaceFrame(), RoutingStrategies.Bubble, true);
+        _modalHost.LayoutUpdated += (_, _) => PlaceFrame();
+        _modalHost.AddHandler(GotFocusEvent, (_, _) => PlaceFrame(), RoutingStrategies.Bubble, true);
         AddHandler(PointerPressedEvent, (_, _) => { _touch = true; PlaceFrame(); }, RoutingStrategies.Tunnel, true);
         AddHandler(KeyDownEvent, (_, _) => { _touch = false; PlaceFrame(); }, RoutingStrategies.Tunnel, true);
         _menu.PointerPressed += (_, e) => { if (e.Source == _menu) CloseMenu(); };
-        Show("Power");
+        Show(_visible[0]);
     }
 
-    private static Button HeaderButton(string icon, Action click)
+    private void BuildTabs()
     {
-        var b = new Button { Content = Ui.Icon(icon), Width = 44, Height = 40, Background = Brushes.Transparent, Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        var settings = _machine.PowerSettings;
+        _visible = [.. Tabs.Except(settings.HiddenTabs).Where(t => t != "System"),
+            .. settings.DiscordEnabled ? new[] { "Discord" } : [],
+            .. settings.SteamInstallEnabled ? new[] { "Steam" } : [],
+            .. !settings.HiddenTabs.Contains("System") ? new[] { "System" } : []];
+        if (_visible.Length == 0) _visible = [.. Tabs];
+        if (!_visible.Contains(Tab)) Tab = _visible[0];
+        _nav.Children.Clear();
+        foreach (var name in _visible)
+        {
+            var button = new Button
+            {
+                Classes = { "tab" }, Focusable = false, Width = TabWidth,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Content = new StackPanel { Spacing = 3, Children = { Ui.Icon(name),
+                    new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center } } }
+            };
+            button.Classes.Set("on", name == Tab);
+            button.Click += (_, _) => Show(name);
+            _nav.Children.Add(button);
+        }
+        RevealTab(Array.IndexOf(_visible, Tab));
+        Dispatcher.UIThread.Post(UpdateNavFades, DispatcherPriority.Loaded);
+    }
+
+    private static Border NavFade(bool right)
+    {
+        var clear = Color.FromArgb(0, 0x1C, 0x1F, 0x27);
+        var solid = Color.FromArgb(255, 0x1C, 0x1F, 0x27);
+        return new Border
+        {
+            Width = right ? TabFadeRightWidth : TabFadeLeftWidth,
+            HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Stretch, IsHitTestVisible = false, IsVisible = false,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = { new(right ? clear : solid, 0), new(right ? solid : clear, right ? 0.9 : 0.25), new(right ? solid : clear, 1) }
+            }
+        };
+    }
+
+    private void UpdateNavFades()
+    {
+        var max = Math.Max(0, _navScroll.Extent.Width - _navScroll.Viewport.Width);
+        _navFadeLeft.IsVisible = _navScroll.Offset.X > 0.5;
+        _navFadeRight.IsVisible = max > 0.5 && _navScroll.Offset.X < max - 0.5;
+    }
+
+    private void RevealTab(int index)
+    {
+        if (index < 0 || index >= _visible.Length) return;
+        var viewport = _navScroll.Viewport.Width > 0 ? _navScroll.Viewport.Width : PanelWidth - 16;
+        var max = Math.Max(0, _visible.Length * TabWidth - viewport);
+        var left = index * TabWidth;
+        var right = left + TabWidth;
+        var offset = _navScroll.Offset.X;
+        var after = index < _visible.Length - 1 ? TabFadeRightWidth : 0;
+        if (right + after > offset + viewport) offset = right + after - viewport;
+        if (left - (index > 0 ? TabFadeLeftWidth : 0) < offset) offset = left - (index > 0 ? TabFadeLeftWidth : 0);
+        offset = Math.Clamp(offset, 0, max);
+        if (Math.Abs(_navScroll.Offset.X - offset) > 0.5) _navScroll.Offset = new Vector(offset, 0);
+        UpdateNavFades();
+    }
+
+    internal ScrollViewer TabScroll => _navScroll;
+    internal bool TabFadeLeft => _navFadeLeft.IsVisible;
+    internal bool TabFadeRight => _navFadeRight.IsVisible;
+
+    private static Button HeaderButton(string icon, Action click, bool nav = false)
+    {
+        var b = new Button { Content = Ui.Icon(icon), Width = 44, Height = 40, Background = Brushes.Transparent, Focusable = nav, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        if (nav) { b.Tag = Ui.Nav; b.Classes.Add("pageback"); }
         Avalonia.Automation.AutomationProperties.SetName(b, icon == "Settings" ? "App settings" : icon);
         b.Click += (_, _) => click();
         return b;
@@ -119,6 +217,7 @@ public sealed class PanelView : UserControl
 
     public void SlideIn()
     {
+        if (_reloadTab) Show(Tab);
         Tick();
         _timer.Start();
         _scrim.Opacity = Tab == "Overlay" ? 0 : 1;
@@ -129,6 +228,13 @@ public sealed class PanelView : UserControl
     public Task SlideOut()
     {
         _timer.Stop();
+        CloseModal(false);
+        if (Apps.HasAccountPage)
+        {
+            _reloadTab = true;
+            _refresh = null;
+            SetPage(null, new Border());
+        }
         CloseMenu(false);
         _scrim.Opacity = 0;
         _move.X = PanelWidth + 40;
@@ -137,14 +243,21 @@ public sealed class PanelView : UserControl
 
     public void Show(string tab)
     {
+        CloseModal(false);
+        _reloadTab = false;
+        if (!_visible.Contains(tab)) tab = _visible[0];
         Tab = tab;
-        for (var i = 0; i < Tabs.Length; i++) _tabButtons[i].Classes.Set("on", Tabs[i] == tab);
-        SetPage(null, tab switch
+        for (var i = 0; i < _visible.Length; i++) _nav.Children[i].Classes.Set("on", _visible[i] == tab);
+        RevealTab(Array.IndexOf(_visible, tab));
+        _refresh = null;
+        if (tab == "Discord") Apps.Discord();
+        else if (tab == "Steam") Apps.Steam();
+        else SetPage(null, tab switch
         {
             "Power" => PowerTab(),
             "Screen" => ScreenPage(),
             "Controls" => ControlsTab(),
-            "Windows" => WindowsPage(),
+            "System" => WindowsPage(),
             "Graphics" => Graphics(),
             "Overlay" => Overlay(),
             _ => LightsTab.Build(_machine)
@@ -156,6 +269,7 @@ public sealed class PanelView : UserControl
 
     private void SetPage(Action? back, Control content)
     {
+        CloseModal(false);
         _goBack = back;
         _backHint.Text = back is null ? "Close" : "Back";
         _page.Children.Clear();
@@ -172,11 +286,12 @@ public sealed class PanelView : UserControl
         _touch = false;
         PlaceFrame();
         if (pressed.HasFlag(Pad.B)) { Back(); return; }
+        if (_modalHost.IsVisible && (pressed & (Pad.Y | Pad.LB | Pad.RB)) != 0) return;
         if (pressed.HasFlag(Pad.Y)) { ShowAppSettings(); return; }
         if ((pressed & (Pad.LB | Pad.RB)) != 0)
         {
-            var i = Array.IndexOf(Tabs, Tab) + (pressed.HasFlag(Pad.RB) ? 1 : -1);
-            Show(Tabs[(i + Tabs.Length) % Tabs.Length]);
+            var i = Array.IndexOf(_visible, Tab) + (pressed.HasFlag(Pad.RB) ? 1 : -1);
+            Show(_visible[(i + _visible.Length) % _visible.Length]);
             return;
         }
         var items = Items();
@@ -203,13 +318,14 @@ public sealed class PanelView : UserControl
             var next = Moves.Next(items.Select(c => c == point ? BoxOf(point) with { X = BoxOf(point.Curve).X, Width = point.Curve.Bounds.Width } : BoxOf(c)).ToList(), now, d);
             if (next >= 0) Focus(items[next]);
             // Nothing further up or down: scroll, so text at the end can be read too.
-            if (next == now && !_menu.IsVisible && d is Pad.Up or Pad.Down) _scroll.Offset += new Vector(0, d == Pad.Up ? -80 : 80);
+            if (next == now && !_menu.IsVisible && !_modalHost.IsVisible && d is Pad.Up or Pad.Down) _scroll.Offset += new Vector(0, d == Pad.Up ? -80 : 80);
             return;
         }
     }
 
     public void Back()
     {
+        if (_modalHost.IsVisible) { CloseModal(); return; }
         if (_menu.IsVisible) CloseMenu();
         else if (Items().OfType<CurvePoint>().FirstOrDefault(p => p.Held) is { } held) held.Hold(false);
         else if (_goBack is { } back) back(); else CloseAsked?.Invoke();
@@ -243,6 +359,45 @@ public sealed class PanelView : UserControl
         Dispatcher.UIThread.Post(() => { if (_menu.IsVisible) first?.Focus(NavigationMethod.Directional); }, DispatcherPriority.Loaded);
     }
 
+    internal Panel ModalLayer => _modalHost;
+
+    internal void OpenModal(Control content, Control? returnFocus = null)
+    {
+        _scroll.Offset = default;
+        _modalReturn = returnFocus;
+        _modalHost.Children.Clear();
+        _modalAbove.Children.Clear();
+        _modalFrame.IsVisible = false;
+        _modalAbove.Children.Add(_modalFrame);
+        var card = new Border
+        {
+            Width = 420, MaxHeight = 560, Margin = new Thickness(24, 0, 24, 24), Padding = new Thickness(14), CornerRadius = new CornerRadius(12),
+            Background = Brush.Parse("#22252D"), BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center,
+            Child = content
+        };
+        var layout = new Grid { RowDefinitions = new("1*,9*"), Children = { card } };
+        Grid.SetRow(card, 1);
+        _modalHost.Children.Add(layout);
+        _modalHost.Children.Add(_modalAbove);
+        _modalHost.IsVisible = true;
+        Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Loaded);
+    }
+
+    internal void CloseModal(bool returnFocus = true)
+    {
+        if (!_modalHost.IsVisible) return;
+        _modalHost.IsVisible = false;
+        _modalHost.Children.Clear();
+        _modalAbove.Children.Clear();
+        _modalFrame.IsVisible = false;
+        PlaceFrame();
+        var previous = _modalReturn;
+        _modalReturn = null;
+        if (returnFocus && previous is not null)
+            Dispatcher.UIThread.Post(() => { if (previous.IsEffectivelyVisible) previous.Focus(NavigationMethod.Directional); }, DispatcherPriority.Loaded);
+    }
+
     private void CloseMenu(bool back = true)
     {
         if (!_menu.IsVisible) return;
@@ -254,35 +409,46 @@ public sealed class PanelView : UserControl
 
     private void PlaceFrame()
     {
-        var item = _touch ? null : _page.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused && Equals(c.Tag, Ui.Nav));
-        _frame.IsVisible = item is not null;
-        if (item?.TranslatePoint(default, _above) is not { } at) return;
+        var modal = _modalHost.IsVisible;
+        var scope = modal ? (Visual)_modalHost : _page;
+        var canvas = modal ? _modalAbove : _above;
+        var frame = modal ? _modalFrame : _frame;
+        if (modal) _frame.IsVisible = false; else _modalFrame.IsVisible = false;
+        var item = _touch ? null : scope.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.IsFocused && Equals(c.Tag, Ui.Nav));
+        frame.IsVisible = item is not null;
+        if (item?.TranslatePoint(default, canvas) is not { } at) return;
         var (w, h) = (item.Bounds.Width + 6, item.Bounds.Height + 6);
         // On a slider and on the fan curve, a ring around the dot
         Control? dot = item is Slider ? item.GetVisualDescendants().OfType<Thumb>().FirstOrDefault() : item as CurvePoint;
-        if (dot?.TranslatePoint(new(dot.Bounds.Width / 2, dot.Bounds.Height / 2), _above) is { } middle) (w, h, at) = (30, 30, new(middle.X - 12, middle.Y - 12));
-        _frame.CornerRadius = new(dot is null ? 9 : 15);
+        if (dot?.TranslatePoint(new(dot.Bounds.Width / 2, dot.Bounds.Height / 2), canvas) is { } middle) (w, h, at) = (30, 30, new(middle.X - 12, middle.Y - 12));
+        frame.CornerRadius = new(dot is null ? 9 : 15);
         // Only when something moved, because this also runs after every layout.
-        if (_frame.Width == w && _frame.Height == h && Canvas.GetLeft(_frame) == at.X - 3 && Canvas.GetTop(_frame) == at.Y - 3) return;
-        (_frame.Width, _frame.Height) = (w, h);
-        Canvas.SetLeft(_frame, at.X - 3);
-        Canvas.SetTop(_frame, at.Y - 3);
+        if (frame.Width == w && frame.Height == h && Canvas.GetLeft(frame) == at.X - 3 && Canvas.GetTop(frame) == at.Y - 3) return;
+        (frame.Width, frame.Height) = (w, h);
+        Canvas.SetLeft(frame, at.X - 3);
+        Canvas.SetTop(frame, at.Y - 3);
     }
 
     /// <summary>Where the frame is, for the tests.</summary>
     internal Rect? Frame => _frame.IsVisible ? _frame.Bounds : null;
 
-    private static void Activate(Control c)
+    private void Activate(Control c)
     {
         if (c is ToggleButton t) t.IsChecked = t.IsChecked != true;
         else if (c is Button b) b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        else if (c is TextBox text)
+        {
+            text.Focus(NavigationMethod.Directional);
+            _machine.ToggleKeyboard();
+        }
     }
 
-    private List<Control> Items() => (_menu.IsVisible ? (Visual)_menu : _scroll).GetVisualDescendants().OfType<Control>().Where(c => Equals(c.Tag, Ui.Nav) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
+    private List<Control> Items() => (_modalHost.IsVisible ? (Visual)_modalHost : _menu.IsVisible ? (Visual)_menu : _scroll).GetVisualDescendants().OfType<Control>().Where(c => Equals(c.Tag, Ui.Nav) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToList();
 
     private Box BoxOf(Control c)
     {
-        var p = c.TranslatePoint(default, _scroll) ?? default;
+        var surface = _modalHost.IsVisible ? (Visual)_modalHost : _scroll;
+        var p = c.TranslatePoint(default, surface) ?? default;
         return new(p.X, p.Y, c.Bounds.Width, c.Bounds.Height);
     }
 
@@ -295,12 +461,17 @@ public sealed class PanelView : UserControl
     private void FocusFirst()
     {
         var items = Items();
+        // The page's back arrow stays reachable, but content gets the first focus.
+        var content = items.Where(c => !c.Classes.Contains("pageback")).ToList();
+        var pool = content.Count > 0 ? content : items;
         // What is chosen now in the first group, else the first
-        if (items.Count > 0) (items.FirstOrDefault(c => c.Classes.Contains("accent") && c.Parent == items[0].Parent) ?? items[0]).Focus(NavigationMethod.Directional);
+        if (pool.Count > 0) (pool.FirstOrDefault(c => c.Classes.Contains("accent") && c.Parent == pool[0].Parent) ?? pool[0]).Focus(NavigationMethod.Directional);
         else _scroll.Focus();
     }
 
     // ---- Tabs -----------------------------------------------------------
+
+    internal void TickNow() => Tick();
 
     private void Tick()
     {
@@ -666,11 +837,14 @@ public sealed class PanelView : UserControl
         return _pad ??= new(_machine, SetPage, PageHead, () => Show("Controls"));
     }
 
-    private WindowsTab.Panel ForWindows => new(page => { _refresh = null; SetPage(() => Show("Windows"), page); }, PageHead, Settings, ShowServices, ShowBluetooth,
-        () => KeyboardAsked?.Invoke(), () => DesktopModeOn, on => DesktopModeAsked?.Invoke(on), (doing, change, done) => ChangeAsked?.Invoke(doing, change, done), () => Show("Windows"), Host);
+    private WindowsTab.Panel ForWindows => new(page => { _refresh = null; SetPage(() => Show("System"), page); }, PageHead, Settings, ShowServices, ShowBluetooth,
+        () => KeyboardAsked?.Invoke(), () => DesktopModeOn, on => DesktopModeAsked?.Invoke(on), (doing, change, done) => ChangeAsked?.Invoke(doing, change, done), () => Show("System"), Host);
 
     /// <summary>What the pages for Windows' own settings need.</summary>
-    private PageHost Host => new(_machine, (back, page, refresh) => { SetPage(back, page); _refresh = refresh; }, PageHead, (doing, change, done) => ChangeAsked?.Invoke(doing, change, done));
+    private PageHost Host => new(_machine, (back, page, refresh) => { SetPage(back, page); _refresh = refresh; }, PageHead, (doing, change, done) => ChangeAsked?.Invoke(doing, change, done))
+    {
+        HeadWith = PageHeadWith, ShowModal = (content, returnFocus) => OpenModal(content, returnFocus), CloseModal = () => CloseModal()
+    };
 
     private Control WindowsPage()
     {
@@ -682,7 +856,7 @@ public sealed class PanelView : UserControl
     private void ShowBluetooth()
     {
         var tab = new WindowsTab(_machine, ForWindows, true);
-        SetPage(() => Show("Windows"), tab.Page);
+        SetPage(() => Show("System"), tab.Page);
         _refresh = tab.Refresh;
     }
 
@@ -703,7 +877,7 @@ public sealed class PanelView : UserControl
     private async void ShowServices()
     {
         _refresh = null;
-        void ToWindows() => Show("Windows");
+        void ToWindows() => Show("System");
         SetPage(ToWindows, Ui.Stack(PageHead("Windows services", "Looking…")));
         var page = _page.Children[0];
         List<ServiceRow> rows;
@@ -725,7 +899,7 @@ public sealed class PanelView : UserControl
         var off = rows.Count(r => r.On == false);
         Control[] back = off == 0 ? [] : [Ui.CardOf(Ui.Row($"Turned off here: {off}", null, Ui.Button("Turn all back on", () => ChangeAsked?.Invoke("", () => _machine.SetService(null, true), "All services are on again"))))];
         var shown = rows.Where(r => r.Risk == risk).OrderByDescending(r => r.Running).ThenByDescending(r => r.MemoryMB ?? -1).Select(ServiceCard);
-        SetPage(() => Show("Windows"), Ui.Stack(
+        SetPage(() => Show("System"), Ui.Stack(
             [PageHead("Windows services", "Windows asks for administrator rights"), pick, .. back, Ui.Note(risk switch
             {
                 Risk.Low => "Low risk: safe to turn off, if you don't use the feature.",
@@ -755,18 +929,28 @@ public sealed class PanelView : UserControl
 
     private Control PageHead(string title, string sub)
     {
-        var back = HeaderButton("Back", Back);
+        var back = HeaderButton("Back", Back, nav: true);
         return new StackPanel { Orientation = Orientation.Horizontal, Margin = new(-8, -4, 0, 0), Spacing = 4, Children = { back, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(title, 17, bold: true), Ui.Text(sub, 13, Ui.Dim) } } } };
+    }
+
+    private Control PageHeadWith(string title, string sub, Control right)
+    {
+        var back = HeaderButton("Back", Back, nav: true);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Text(title, 17, bold: true), Ui.Text(sub, 13, Ui.Dim) } };
+        right.VerticalAlignment = VerticalAlignment.Center;
+        var grid = new Grid { ColumnDefinitions = new("Auto,*,Auto"), ColumnSpacing = 4, Margin = new(-8, -4, 0, 0), Children = { back, text, right } };
+        Grid.SetColumn(text, 1);
+        Grid.SetColumn(right, 2);
+        return grid;
     }
 
     public void ShowAppSettings()
     {
         _refresh = null;
-        var tab = Tab;
         var info = _machine.Info;
         var saved = Ui.Note("");
         saved.IsVisible = false;
-        SetPage(() => Show(tab), Ui.Stack(PageHead("App settings", "Opens with the button at the top, or Y"),
+        SetPage(() => Show(Tab), Ui.Stack(PageHead("App settings", "Opens with the button at the top, or Y"),
             Ui.Head("Test report"),
             Ui.CardOf(Ui.Row("Save what happened", "A text file in Documents. The app also keeps its own list. Nothing is sent", Ui.Button("Save", () => { SaveAsked?.Invoke(); saved.Text = LastSaved ?? "Could not save"; saved.IsVisible = true; }, true))),
             saved,
@@ -775,11 +959,112 @@ public sealed class PanelView : UserControl
                 Ui.Row("Start with Windows", "Quietly, without opening the panel", Ui.Switch(_machine.StartsWithWindows, on => _machine.StartsWithWindows = on)),
                 Ui.Row("Close the app completely", "The buttons and the power mode then go back to before", Ui.Button("Exit", () => ExitAsked?.Invoke()))),
             Ui.CardOf(Ui.GoRow("Back to stock", "Undoes what this app changed", ShowStock)),
+            Ui.CardOf(Ui.GoRow("Tabs", "Show or hide tabs, including Discord and Steam", () => ShowTabs())),
             Ui.Head("This device"),
             Ui.CardOf([Ui.Row(info.Model.Length > 0 ? info.Model : "Unknown model", info.IsAtlas8 ? $"Predator Atlas 8, BIOS {info.Bios}" : "Not an Atlas 8. The Atlas buttons will not work here"), Ui.Row("Windows", info.Windows),
                 .. _machine.FanControl == true ? new Control[] { Ui.Row("Fan control", "Removes its service. The device decides again", Ui.Button("Remove", () => FanControlAsked?.Invoke(false))) } : [],
                 Ui.GoRow("What the buttons send", "For finding problems", ShowSent)]),
             Ui.Note("Unofficial. Not made or approved by Acer.")));
+    }
+
+    private void ShowTabs(string? notice = null)
+    {
+        var settings = _machine.PowerSettings;
+        var toggles = new Dictionary<string, ToggleSwitch>();
+        void Limit()
+        {
+            foreach (var (name, toggle) in toggles)
+                toggle.IsEnabled = _visible.Length > 1 || name != Tab;
+        }
+        void Change(string name, bool on)
+        {
+            if (name == "Discord" && on)
+            {
+                if (_discordRemoving) { ShowTabs("Removing Vesktop…"); return; }
+                if (!DiscordClient.Shared.Installed)
+                {
+                    AskDiscordInstall();
+                    return;
+                }
+                settings.DiscordEnabled = true;
+            }
+            else if (name == "Discord")
+            {
+                if (!settings.DiscordEnabled && !DiscordClient.Shared.Installed) { ShowTabs(); return; }
+                settings.DiscordEnabled = false;
+                Apps.ResetDiscordInstallApproval();
+                _machine.SaveOptionalApps();
+                BuildTabs();
+                RemoveDiscord();
+                return;
+            }
+            else if (name == "Steam") settings.SteamInstallEnabled = on;
+            else settings.HiddenTabs = [.. Tabs.Where(t => t == name ? !on : !_visible.Contains(t))];
+            BuildTabs();
+            Limit();
+            _machine.SaveOptionalApps();
+        }
+        Control Row(string name, string? hint = null)
+        {
+            var toggle = Ui.Switch(_visible.Contains(name), on => Change(name, on));
+            toggles.Add(name, toggle);
+            Avalonia.Automation.AutomationProperties.SetName(toggle, name);
+            return Ui.Row(name, hint, toggle);
+        }
+        var parts = new List<Control>
+        {
+            PageHead("Tabs", "LB and RB skip hidden tabs. Keep at least one."),
+            Ui.Head("Optional apps"),
+            Ui.CardOf(Row("Discord", "Servers and voice channels"), Row("Steam", "Browse local Steam games and install them")),
+            Ui.Head("Device controls"), Ui.CardOf(Tabs.Select(t => Row(t)))
+        };
+        if (notice is not null) parts.Add(Ui.Note(notice));
+        SetPage(ShowAppSettings, Ui.Stack(parts));
+        Limit();
+    }
+
+    private void AskDiscordInstall()
+    {
+        var install = Ui.Button("Turn on Discord", () =>
+        {
+            var settings = _machine.PowerSettings;
+            settings.DiscordEnabled = true;
+            Apps.ApproveDiscordInstall();
+            _machine.SaveOptionalApps();
+            BuildTabs();
+            ShowTabs("Discord is on. Install Vesktop from the Discord tab.");
+        }, true);
+        install.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Avalonia.Automation.AutomationProperties.SetName(install, "Turn on Discord");
+        var cancel = Ui.Button("Cancel", () => ShowTabs());
+        cancel.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Avalonia.Automation.AutomationProperties.SetName(cancel, "Cancel");
+        SetPage(() => ShowTabs(), Ui.Stack(
+            PageHead("Install Vesktop for Discord?", "Discord inside Atlas uses its own client"),
+            Ui.CardOf(Ui.Row("Vesktop", "A separate Discord client, about 150 MB")),
+            Ui.Note("Atlas will download and install Vesktop in its own folder when you set up Discord, and remove it again when you turn Discord off here. Nothing is installed unless you continue."),
+            install, cancel));
+    }
+
+    private async void RemoveDiscord()
+    {
+        if (_discordRemoving) { ShowTabs("Removing Vesktop…"); return; }
+        _discordRemoving = true;
+        var page = Ui.Stack(
+            new StackPanel { Margin = new(0, 4, 0, 0), Children = { Ui.Text("Discord", 17, bold: true), Ui.Text("Removing Vesktop…", 13, Ui.Dim) } },
+            Ui.Note("Atlas is removing Vesktop and its sign-in data from the computer."));
+        SetPage(() => { }, page);
+        var shown = _page.Children[0];
+        string? wrong = null;
+        try { await Task.Run(() => DiscordClient.Shared.Uninstall()); }
+        catch (Exception e)
+        {
+            wrong = e is AppProblem problem ? problem.Message : "Close Vesktop and try again.";
+            Log.Add("Discord uninstall: " + e.Message);
+        }
+        finally { _discordRemoving = false; }
+        if (_page.Children[0] == shown)
+            ShowTabs(wrong is null ? "Discord is off. Vesktop was removed." : "Vesktop could not be removed. " + wrong);
     }
 
     private void ShowStock()

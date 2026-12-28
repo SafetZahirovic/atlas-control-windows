@@ -18,15 +18,21 @@ internal static class Sender
         {
             if (key == DesktopKey.LeftClick) list.Add(Mouse(down ? 2u : 4u));
             else if (key == DesktopKey.RightClick) list.Add(Mouse(down ? 8u : 16u));
-            else if (key is DesktopKey.NextTab or DesktopKey.PreviousTab)
+            else if (key is DesktopKey.NextTab or DesktopKey.PreviousTab or DesktopKey.NextControl or DesktopKey.PreviousControl)
             {
                 if (!down) continue;
-                ushort[] combo = key == DesktopKey.NextTab ? [0x11, 0x09] : [0x11, 0x10, 0x09];
+                ushort[] combo = key switch
+                {
+                    DesktopKey.NextControl => [0x09],
+                    DesktopKey.PreviousControl => [0x10, 0x09],
+                    DesktopKey.NextTab => [0x11, 0x09],
+                    _ => [0x11, 0x10, 0x09]
+                };
                 list.AddRange(combo.Select(k => Key(k, true)).Concat(combo.Reverse().Select(k => Key(k, false))));
             }
             else list.Add(Key(key switch
             {
-                DesktopKey.Enter => 0x0D, DesktopKey.Escape => 0x1B, DesktopKey.StartMenu => 0x5B,
+                DesktopKey.Space => 0x20, DesktopKey.Enter => 0x0D, DesktopKey.Escape => 0x1B, DesktopKey.StartMenu => 0x5B,
                 DesktopKey.Left => 0x25, DesktopKey.Up => 0x26, DesktopKey.Right => 0x27, _ => 0x28
             }, down));
         }

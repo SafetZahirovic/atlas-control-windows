@@ -54,6 +54,7 @@ internal static class Native
 
     [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32")] public static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32")] private static extern bool BringWindowToTop(nint hwnd);
     [DllImport("user32")] private static extern bool AttachThreadInput(uint from, uint to, bool on);
     [DllImport("user32")] private static extern bool IsHungAppWindow(nint hwnd);

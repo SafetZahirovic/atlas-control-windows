@@ -21,9 +21,22 @@ internal static class Ui
         ["Overlay"] = "M4 5v14h16M7.500 15l3.500-5 3 3 5-7",
         ["Lights"] = "M12 8a4 4 0 1 0 .01 0M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400l1.400-1.400M17 7l1.400-1.400",
         ["Controls"] = "M8 7h8a5.500 5.500 0 0 1 0 11h-8a5.500 5.500 0 0 1 0-11zM8 10.500v4M6 12.500h4M15 11.500h.01M17.500 14h.01",
-        ["Windows"] = "M3.500 4.500h17v15h-17zM3.500 9h17",
+        ["System"] = "M3.500 4.500h17v15h-17zM3.500 9h17",
+        ["Discord"] = "M8 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6l-6 4zM7 10v1M12 9v3M17 10v1",
+        ["Steam"] = "M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M12 3v12M7 10l5 5 5-5",
+        ["Mic"] = "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8",
+        ["MicOff"] = "M9 5a3 3 0 0 1 6 0v7M9 9v3a3 3 0 0 0 4 3M5 10v2a7 7 0 0 0 14 0M12 19v3M8 22h8M3 3l18 18",
+        ["Headphones"] = "M4 14v-3a8 8 0 0 1 16 0v3M4 12h3v8H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2M20 12h-3v8h3a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2",
+        ["HeadphonesOff"] = "M4 11a8 8 0 0 1 16 0v3M4 12h3v8H4a2 2 0 0 1-2-2v-4M20 12h-3v5M3 3l18 18",
+        ["LeaveCall"] = "M3 14q9-9 18 0v5h-5v-4q-4-2-8 0v4H3z",
+        ["Logout"] = "M10 3H4v18h6M10 12h11M16 7l5 5-5 5",
+        ["Message"] = "M3 6h18v12H3zM3.500 7l8.500 6 8.500-6",
+        ["Volume"] = "M4 9h3l5-4v14l-5-4H4zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11",
+        ["Refresh"] = "M20 12a8 8 0 1 1-2.400-5.700M20 4v5h-5",
+        ["Hash"] = "M9 4L7 20M17 4l-2 16M5 9h15M4 15h15",
+        ["Search"] = "M10.500 4a6.500 6.500 0 1 0 .01 0M15.500 15.500L21 21",
         ["Settings"] = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 .01 0M9 15a2 2 0 1 0 .01 0",
-        ["Close"] = "M6 6l12 12M18 6l-12 12", ["Go"] = "M9 5l7 7-7 7", ["Back"] = "M15 5l-7 7 7 7", ["Down"] = "M5 9l7 7 7-7"
+        ["Close"] = "M6 6l12 12M18 6l-12 12", ["Go"] = "M9 5l7 7-7 7", ["Back"] = "M15 5l-7 7 7 7", ["Down"] = "M5 9l7 7 7-7", ["Up"] = "M5 15l7-7 7 7"
     };
 
     public static Control Icon(string name, double size = 22) => new Viewbox
@@ -42,6 +55,25 @@ internal static class Ui
             }
         }
     };
+
+    public static Control Monogram(string name, double size = 28)
+    {
+        var trimmed = name.Trim();
+        var initial = trimmed.Length == 0 ? "?" : char.ToUpperInvariant(trimmed[0]).ToString();
+        var hash = 17;
+        foreach (var c in trimmed) hash = unchecked(hash * 31 + c);
+        string[] palette = ["#2F5A57", "#3D486E", "#51406A", "#5C4438", "#3E5540", "#5A3F52"];
+        return new Border
+        {
+            Width = size, Height = size, CornerRadius = new(size / 4), Background = Brush.Parse(palette[(hash & 0x7FFFFFFF) % palette.Length]),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = initial, FontSize = size * 0.44, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
 
     public static TextBlock Text(string text, double size = 15, IBrush? color = null, bool bold = false) => new()
     {

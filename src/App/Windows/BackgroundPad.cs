@@ -28,7 +28,7 @@ internal sealed class BackgroundPad : IDisposable
     {
         try
         {
-            var (handle, length) = Hid.Open("vid_0502&pid_f901&ig_00",
+            var (handle, length) = Hid.Open("vid_0502&pid_f901&ig_",
                 (caps, _) => caps[0] == 5 && caps[1] == 1 && caps[2] == 15 ? 15 : 0, true, readOnly: true);
             using var stream = new FileStream(handle, FileAccess.Read, 0, true);
             var data = new byte[length];
@@ -59,7 +59,7 @@ internal sealed class BackgroundPad : IDisposable
         lock (_gate) _latest = null;
     }
 
-    // The Acer IG_00 report has four unsigned axes, one shared trigger axis,
+    // The Acer gamepad report has four unsigned axes, one shared trigger axis,
     // ten buttons and a clockwise hat starting with 1 for up.
     internal static PadState? Decode(ReadOnlySpan<byte> data)
     {

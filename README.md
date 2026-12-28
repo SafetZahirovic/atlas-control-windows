@@ -46,6 +46,8 @@ How to [update](docs/help.md#update) or [remove](docs/help.md#remove-the-app) it
 
 ## Features
 
+Choose which tabs to show under **Y → Tabs**. The [Discord and Steam tabs](docs/optional-apps.md) start hidden. Sign in to Discord once, then browse servers, join voice channels and read or write messages inside Atlas. Browse Steam’s local cache grouped into downloading, installed and to-download sections; filter by install status, sort by play history or release date, watch live download progress, install missing titles and uninstall installed games. Games launch from Steam.
+
 ### Power
 
 <img src="images/docs/custom-power.jpg" width="250" align="top" alt="Custom power"> <img src="images/docs/fan-curve.jpg" width="250" align="top" alt="Your own fan curve"> <img src="images/docs/fan-choices.jpg" width="250" align="top" alt="Choices for the fans">

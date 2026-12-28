@@ -12,6 +12,9 @@ internal sealed class PadReader(ButtonListener buttons)
     private readonly PadState?[] _pads = new PadState?[4];
     private volatile bool _panelOpen, _desktopOn;
     private int _active;
+    private AppAssist? _assist;
+
+    public void Assist(AppTarget target, nint window = 0) => Volatile.Write(ref _assist, new AppAssist(target, window));
 
     private volatile bool _held;
     /// <summary>If a button is held on any controller.</summary>
@@ -19,7 +22,7 @@ internal sealed class PadReader(ButtonListener buttons)
 
     public event Action<Pad>? Panel;
     public event Action? OpenPanel, KeyboardKey;
-    public bool PanelOpen { get => _panelOpen; set => _panelOpen = value; }
+    public bool PanelOpen { get => _panelOpen; set { if (value) Volatile.Write(ref _assist, null); _panelOpen = value; } }
     public bool DesktopOn { get => _desktopOn; set => _desktopOn = value; }
 
     public void Start() => new Thread(Run) { IsBackground = true, Name = "Controller" }.Start();
@@ -39,7 +42,10 @@ internal sealed class PadReader(ButtonListener buttons)
                 // Asking for controllers that aren't there is slow, so that is done every two seconds.
                 var all = now >= look;
                 if (all) look = now + TimeSpan.FromSeconds(2);
-                var needPad = _panelOpen || _desktopOn;
+                var assist = Volatile.Read(ref _assist);
+                var helping = assist?.Active() == true;
+                if (assist?.Finished == true) Interlocked.CompareExchange(ref _assist, null, assist);
+                var needPad = _panelOpen || _desktopOn || helping;
                 if (all || needPad != (wasOpen || wasDesktop))
                     background.Enable(needPad && Native.XboxMode);
                 for (var i = 0; i < 4; i++)
@@ -81,7 +87,7 @@ internal sealed class PadReader(ButtonListener buttons)
                 }
                 wasOpen = _panelOpen;
 
-                var desktop = _desktopOn && !_panelOpen;
+                var desktop = (_desktopOn || helping) && !_panelOpen;
                 if (desktop)
                 {
                     if (!wasDesktop) _notes.Start();
@@ -89,9 +95,9 @@ internal sealed class PadReader(ButtonListener buttons)
                     // The normal controller stands still while M1 or M2 is held.
                     var heldBack = buttons.Held != 0;
                     var use = heldBack ? buttons.HeldSticks : typing ? pad with { Buttons = 0 } : pad;
-                    var step = _desktop.Update(use, (float)(now - last).TotalSeconds);
+                    var step = _desktop.Update(use, (float)(now - last).TotalSeconds, helping && assist!.Discord);
                     var source = useDirect ? "Atlas HID" : $"controller {_active + 1}";
-                    _notes.Add(now, use, step, heldBack ? "M1 or M2 held" : $"{source}{(typing ? ", keyboard open" : "")}");
+                    if (!helping) _notes.Add(now, use, step, heldBack ? "M1 or M2 held" : $"{source}{(typing ? ", keyboard open" : "")}");
                     Sender.Send(step.X, step.Y, step.Wheel, step.Keys.Where(k => k.Key != DesktopKey.Keyboard));
                     if (step.Keys.Contains(new KeyChange(DesktopKey.Keyboard, true))) KeyboardKey?.Invoke();
                 }
@@ -103,7 +109,7 @@ internal sealed class PadReader(ButtonListener buttons)
                 last = now;
             }
             catch (Exception e) { Log.Add($"Controller error: {e.Message}"); Thread.Sleep(1000); }
-            Thread.Sleep(_panelOpen || _desktopOn ? 8 : 50);
+            Thread.Sleep(_panelOpen || wasDesktop ? 8 : 50);
         }
     }
 

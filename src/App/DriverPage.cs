@@ -37,7 +37,7 @@ internal sealed class DriverPage
     private void Show(DriverValues v)
     {
         // Also when there was nothing to choose before
-        var old = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav)).ToList();
+        var old = _page.GetVisualDescendantsOf<Control>().Where(c => Equals(c.Tag, Ui.Nav) && !c.Classes.Contains("pageback")).ToList();
         var focused = old.Count == 0 || old.Any(c => c.IsFocused);
         var rows = new List<Control> { Ui.Row("In use", null, Ui.Text(v.Now ?? "Not from Intel", color: Ui.Dim)) };
         if (v.Found is { } found) rows.Add(Ui.Row("In Downloads", null, Ui.Text(found.Version, color: Ui.Accent)));
@@ -64,6 +64,6 @@ internal sealed class DriverPage
         _page.Children.Clear();
         _page.Children.AddRange(parts);
         if (!focused) return;
-        Dispatcher.UIThread.Post(() => _page.GetVisualDescendantsOf<Control>().FirstOrDefault(c => Equals(c.Tag, Ui.Nav))?.Focus(Avalonia.Input.NavigationMethod.Directional), DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => _page.GetVisualDescendantsOf<Control>().FirstOrDefault(c => Equals(c.Tag, Ui.Nav) && !c.Classes.Contains("pageback"))?.Focus(Avalonia.Input.NavigationMethod.Directional), DispatcherPriority.Loaded);
     }
 }

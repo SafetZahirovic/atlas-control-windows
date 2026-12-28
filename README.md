@@ -1,3 +1,5 @@
+<img src="images/splash.png" alt="Atlas Control: power, lights, buttons and downloads for the Acer Predator Atlas 8">
+
 # Atlas Control for Windows
 
 A small panel for the **Acer Predator Atlas 8 (PA08-I51)** in Windows 11: power, fans, screen, graphics, lights, buttons and Windows' own settings. Press the Predator button, and it slides in from the right, over your game or the desktop.

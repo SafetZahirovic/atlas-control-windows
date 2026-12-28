@@ -69,6 +69,10 @@ Stops charging at 60 to 95 %, or not at all. Charging starts again 5 % below you
 
 ## Download mode
 
+<img src="../images/docs/power-download.jpg" width="280" align="top" alt="Power page with Download mode active"> <img src="../images/docs/download-mode.jpg" width="360" align="top" alt="Download Mode splash with game progress and system status">
+
+<img src="../images/docs/download-complete.jpg" width="360" align="top" alt="Download Mode completion screen">
+
 While a game is downloading, turn this on to keep the Atlas awake even when Windows would normally sleep. It works for Steam client installs, and downloads from other launchers such as EA app, Epic Games, Battle.net, Ubisoft Connect, GOG Galaxy, Riot Client, Rockstar Games, Microsoft Store and Amazon Games.
 
 When the display would go off or the device would sleep, Atlas intercepts it:

@@ -60,6 +60,8 @@ Choose which tabs to show under **Y → Tabs**. The [Discord and Steam tabs](doc
 - Battery charge limit
 - **Download mode:** while a game downloads (Steam, Epic, EA and other launchers), keep the Atlas awake at 8 W and darken the screen instead of sleeping, with a short progress splash first; close Atlas and the Steam download keeps going
 
+<img src="images/docs/download-mode.jpg" width="640" alt="Download Mode splash with game progress and system status">
+
 **[Read more about Power](docs/power.md)**
 
 ### Screen

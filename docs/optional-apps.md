@@ -4,6 +4,8 @@ Press **Y → Tabs** to show either tab. Both start hidden. Use LB and RB to swi
 
 ## Discord
 
+<img src="../images/docs/discord.jpg" width="280" align="top" alt="Discord tab signed in with servers and call controls">
+
 Turn on **Discord** in **Y → Tabs**. Atlas explains that Discord runs on Vesktop, a separate desktop client, and asks before it is installed; if you cancel, nothing is installed. On the Discord tab, select **Install Vesktop** to download the latest official release. Atlas checks its published checksum and uses a separate profile. Turning Discord off in **Y → Tabs** uninstalls Vesktop and removes its sign-in data. Select **Scan Discord QR code**. Scan with the Discord mobile app and approve the login on your phone. Atlas turns off Discord’s background passkey prompt, so Windows will not ask you to choose a passkey. The Vesktop window closes to the tray after login and Atlas returns automatically when it was in front. You can also return with the Predator button and select **I’m signed in · Refresh**. If the Discord window gets stuck, open the panel and select **Scan Discord QR code** again to reload a fresh sign-in page, or **Close Discord window** to hide it without signing out.
 
 Browse servers and channels inside Atlas with the D-pad and A. B goes back. Servers have separate **Voice channels** and **Text channels** sections. Press A on either heading to expand or collapse it.
@@ -21,6 +23,8 @@ Use **Account and audio settings** to open the client for microphone selection, 
 This integration uses Vesktop and Discord’s client interface, following Steamcord’s approach. Discord updates may require an Atlas compatibility update. Stage channels, attachments and screen sharing are not included.
 
 ## Steam
+
+<img src="../images/docs/steam.jpg" width="280" align="top" alt="Steam tab with a live download, installed games and games to download">
 
 Sign in to the Steam desktop client once and let the library sync. Open the Steam tab or select **Refresh library** after a download or account change. Atlas reads local Steam files for game names, play history, release dates and install status. No API key is needed.
 

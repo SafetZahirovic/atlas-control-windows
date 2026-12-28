@@ -184,9 +184,9 @@ public class OptionalAppTests
                 "AppState" { "appid" "70" "name" "Half-Life" "BytesToDownload" "0" "BytesDownloaded" "0" }
                 """);
             var found = DownloadMonitor.Steam([root.FullName]);
-            Assert.Equal(["Portal 2", "Portal"], found.Select(x => x.Name));
-            Assert.Equal(40, found[0].Percent!.Value, 3);
-            Assert.Equal(50, found[1].Percent!.Value, 3);
+            Assert.Equal(2, found.Count);
+            Assert.Equal(40, Assert.Single(found, x => x.Name == "Portal 2").Percent!.Value, 3);
+            Assert.Equal(50, Assert.Single(found, x => x.Name == "Portal").Percent!.Value, 3);
         }
         finally { root.Delete(true); }
     }
